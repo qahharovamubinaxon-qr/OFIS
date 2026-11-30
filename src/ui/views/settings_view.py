@@ -255,7 +255,22 @@ class SettingsView(QWidget):
         self._tg_token.setPlaceholderText("123456789:AA… (@BotFather'дан)")
         self._tg_parol = QLineEdit(str(self._settings.get(KEY_PASSWORD, "") or ""))
         self._tg_parol.setPlaceholderText("масалан: ofis2026")
-        tg.addRow("Бот токени:", self._tg_token)
+        # Токен юлдузча билан кўринади, шунинг учун ярим кўчирилгани
+        # сезилмайди — офиснинг боти ойлаб 20 белгилик токен билан турган.
+        # Энди кўриб текшириш мумкин.
+        token_row = QWidget()
+        trl = QHBoxLayout(token_row)
+        trl.setContentsMargins(0, 0, 0, 0)
+        trl.setSpacing(8)
+        trl.addWidget(self._tg_token, stretch=1)
+        peek = QPushButton("Кўрсатиш")
+        peek.setCheckable(True)
+        peek.setToolTip("Киритилган токенни кўриб текшириш")
+        peek.toggled.connect(
+            lambda on: self._tg_token.setEchoMode(
+                QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password))
+        trl.addWidget(peek)
+        tg.addRow("Бот токени:", token_row)
         tg.addRow("Парол:", self._tg_parol)
         save_tg = QPushButton("Saqlash")
         save_tg.setObjectName("primaryButton")
@@ -848,8 +863,14 @@ class SettingsView(QWidget):
             STATUS_TAKEN,
         )
 
+        from src.controllers.telegram_bot import KEY_TOKEN, token_problem
+
         if not has_token:
             return "⚠️  Token yo'q — bot o'chirilgan."
+        # Шакли бузуқ бўлса — Telegram'нинг жавобини кутиш шарт эмас.
+        problem = token_problem(str(self._settings.get(KEY_TOKEN, "") or ""))
+        if problem:
+            return f"❌  {problem}"
         status = str(self._settings.get(KEY_STATUS, "") or "")
         if status == STATUS_RUNNING:
             return "✅  Bot ishlayapti."
@@ -871,10 +892,20 @@ class SettingsView(QWidget):
             KEY_STATUS,
             KEY_TOKEN,
             STATUS_OFF,
+            token_problem,
         )
 
         was = str(self._settings.get(KEY_TOKEN, "") or "").strip()
         now = self._tg_token.text().strip()
+
+        # Шакли бузуқ токенни сақлаб қўйишнинг маъноси йўқ: бот ҳар сафар
+        # 401 олади, ва офис сабабини билмай юраверади. Бўшатишга эса
+        # рухсат — ботни ўчириш шу йўл билан бўлади.
+        problem = token_problem(now) if now else ""
+        if problem:
+            QMessageBox.warning(self, "Токен сақланмади", problem)
+            return
+
         self._settings.set(KEY_TOKEN, now)
         self._settings.set(KEY_PASSWORD, self._tg_parol.text().strip())
         # Янги токен ёзилди — эски ҳукм билан турмасин. Акс ҳолда яроқсиз

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import threading
 import urllib.request
 import uuid
@@ -56,6 +57,41 @@ BAD_TOKEN_HELP = (
     "Telegram боти ишламади: токен яроқсиз (401). Telegram'да @BotFather га "
     "кириб /mybots -> ботингиз -> API Token дан янги токенни олинг ва "
     "Sozlamalar -> Telegram бўлимига киритинг, кейин дастурни қайта очинг.")
+
+#: Telegram токени — «<бот рақами>:<сир>». Рақами 8–10 та, сири 35 белги,
+#: ҳаммаси бўлиб 46 га яқин. Шакли тўғри келмаса Telegram уни ҳар сафар
+#: рад этади, ва буни БИЛИШ учун тармоққа чиқиш шарт эмас.
+#:
+#: Бу текширув бекорга эмас: офиснинг ботида ойлаб 20 белгилик ярим токен
+#: турган, чунки катакча юлдузча билан кўрсатади ва камлиги сезилмаган.
+TOKEN_SHAPE = re.compile(r"^\d{6,12}:[A-Za-z0-9_-]{30,45}$")
+TOKEN_FULL_LEN = 46
+
+
+def token_problem(token: str) -> str:
+    """Токеннинг ШАКЛИДА нима нотўғри — тўғри бўлса бўш сатр.
+
+    Фақат шакли текширилади: ҳақиқийлигини Telegram'нинг ўзи айтади.
+    Лекин шакли бузуқ токенни юбориб ўтиришнинг маъноси йўқ.
+    """
+    said = str(token or "").strip()
+    if not said:
+        return "Токен киритилмаган."
+    if TOKEN_SHAPE.match(said):
+        return ""
+    if ":" not in said:
+        return ("Токенда «:» белгиси йўқ. @BotFather берган сатрни "
+                "БОШИДАН ОХИРИГАЧА кўчиринг.")
+    left, right = said.split(":", 1)
+    if not left.isdigit():
+        return "«:» дан олдин фақат ботнинг рақами бўлади."
+    if len(said) < TOKEN_FULL_LEN - 6:
+        return (f"Токен калта: {len(said)} белги, «:» дан кейин "
+                f"{len(right)} белги. Тўлиғи ~{TOKEN_FULL_LEN} белги бўлади "
+                f"— «:» дан кейин 35 белги. Охири кўчирилмай қолган.")
+    return ("Токеннинг шакли нотўғри. @BotFather → /mybots → ботингиз → "
+            "API Token: ўша сатрни тўлиқ кўчиринг.")
+
 
 KEY_TOKEN = "tg.bot_token"
 #: Ботнинг ҳозирги ҳоли — Созламалар шу ердан ўқиб кўрсатади. Ойнадаги бот
@@ -262,6 +298,16 @@ class TelegramBot:
             return False
         self.bot_name = str((me.get("result") or {}).get("username", "") or "")
         return False
+
+    def alive(self) -> bool:
+        """Бот оқими ҳали ишлаяптими.
+
+        401 дан кейин оқим ўзини тўхтатади. Буни сўраш керак, чунки ботни
+        ишга туширган жараён (bot.bat) ўзи тирик қолиб, қулфни ушлаб
+        тураверади — ва ойнадаги бот ҳам «фонда ишлаяпти» деб ишга
+        тушмайди. Яъни ҳеч қаерда бот йўқ.
+        """
+        return self._thread is not None and self._thread.is_alive()
 
     def stop(self) -> None:
         self._stop.set()

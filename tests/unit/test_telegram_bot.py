@@ -34,7 +34,9 @@ def bot(monkeypatch):
 
     container = build_container()
     settings = container.resolve(SettingsService)
-    settings.set(KEY_TOKEN, "TEST:TOKEN")
+    # Ҳақиқий токеннинг ШАКЛИДА: Созламалар шаклни текширади, ва
+    # «TEST:TOKEN» каби сохта сатр энди «калта» деб рад этилади.
+    settings.set(KEY_TOKEN, "8520456264:AAH1234567890abcdefghijklmnopqrstuvw")
     settings.set(KEY_PASSWORD, "sirli")
 
     b = TelegramBot(container)
@@ -1579,6 +1581,9 @@ def test_settings_still_say_when_there_is_no_token(bot) -> None:
     assert "Token yo'q" in _state(bot._settings, has_token=False)
 
 
+_FULL2 = "7001234567:BBG9876543210zyxwvutsrqponmlkjihgfe"
+
+
 def test_a_fresh_token_drops_the_old_verdict(bot, monkeypatch) -> None:
     """Яроқсиз токен алмаштирилгач, эски ҳукм ўчирилсин."""
     from types import SimpleNamespace
@@ -1591,12 +1596,92 @@ def test_a_fresh_token_drops_the_old_verdict(bot, monkeypatch) -> None:
     bot._settings.set(KEY_STATUS, STATUS_BAD_TOKEN)
     screen = SimpleNamespace(
         _settings=bot._settings,
-        _tg_token=SimpleNamespace(text=lambda: "999:YANGI"),
+        _tg_token=SimpleNamespace(text=lambda: _FULL2),
         _tg_parol=SimpleNamespace(text=lambda: "sirli"),
         _refresh_states=lambda: None)
     monkeypatch.setattr(sv.QMessageBox, "information",
                         staticmethod(lambda *a, **k: None))
     sv.SettingsView._save_telegram(screen)
-    assert str(bot._settings.get(KEY_TOKEN, "")) == "999:YANGI"
+    assert str(bot._settings.get(KEY_TOKEN, "")) == _FULL2
     assert str(bot._settings.get(KEY_STATUS, "")) == STATUS_OFF
     assert str(bot._settings.get(KEY_PASSWORD, "")) == "sirli"
+
+
+# ------------------------------------------------- токеннинг шакли
+# Офиснинг ботида ойлаб 20 белгилик ярим токен турган: катакча юлдузча
+# кўрсатгани учун камлиги сезилмаган, Telegram эса ҳар сафар 401 берган.
+# Буни билиш учун тармоққа чиқиш шарт эмас — шаклининг ўзи етарли.
+_FULL = "8520456264:AAH1234567890abcdefghijklmnopqrstuvw"
+
+
+def test_a_whole_token_is_accepted() -> None:
+    from src.controllers.telegram_bot import token_problem
+
+    assert token_problem(_FULL) == ""
+    assert token_problem(f"  {_FULL}  ") == ""
+
+
+def test_the_offices_half_token_is_caught() -> None:
+    from src.controllers.telegram_bot import token_problem
+
+    said = token_problem("123456:abcdefghijklm")      # 20 белги
+    assert said
+    assert "20" in said and "35" in said, said
+
+
+def test_a_token_without_its_colon_is_caught() -> None:
+    from src.controllers.telegram_bot import token_problem
+
+    assert "«:»" in token_problem("8520456264AAH1234567890abcdefghij")
+
+
+def test_an_empty_token_is_not_called_broken() -> None:
+    from src.controllers.telegram_bot import token_problem
+
+    assert "киритилмаган" in token_problem("")
+
+
+def test_the_bot_id_must_be_digits() -> None:
+    from src.controllers.telegram_bot import token_problem
+
+    assert token_problem("12ab:" + "x" * 35)
+
+
+def test_settings_refuse_to_save_half_a_token(bot, monkeypatch) -> None:
+    """Ярим токенни сақлаб қўйишнинг маъноси йўқ — бот 401 олаверади."""
+    from types import SimpleNamespace
+
+    import src.ui.views.settings_view as sv
+    from src.controllers.telegram_bot import KEY_TOKEN
+
+    bot._settings.set(KEY_TOKEN, _FULL)
+    said: list[str] = []
+    monkeypatch.setattr(sv.QMessageBox, "warning",
+                        staticmethod(lambda *a, **k: said.append(a[-1])))
+    screen = SimpleNamespace(
+        _settings=bot._settings,
+        _tg_token=SimpleNamespace(text=lambda: "123456:abcdefghijklm"),
+        _tg_parol=SimpleNamespace(text=lambda: "sirli"),
+        _refresh_states=lambda: None)
+    sv.SettingsView._save_telegram(screen)
+
+    assert said, "огоҳлантириш чиқмади"
+    assert str(bot._settings.get(KEY_TOKEN, "")) == _FULL, "бузуқ токен сақланди"
+
+
+def test_settings_say_the_token_is_short_without_asking_telegram(bot) -> None:
+    from src.controllers.telegram_bot import KEY_STATUS, KEY_TOKEN, STATUS_RUNNING
+
+    bot._settings.set(KEY_TOKEN, "123456:abcdefghijklm")
+    bot._settings.set(KEY_STATUS, STATUS_RUNNING)     # эски, алданувчи ҳол
+    said = _state(bot._settings)
+    assert "калта" in said.lower(), said
+
+
+def test_a_whole_token_is_left_to_telegram_to_judge(bot) -> None:
+    """Шакли тўғри бўлса — ҳукмни Telegram айтади, биз эмас."""
+    from src.controllers.telegram_bot import KEY_STATUS, KEY_TOKEN, STATUS_RUNNING
+
+    bot._settings.set(KEY_TOKEN, _FULL)
+    bot._settings.set(KEY_STATUS, STATUS_RUNNING)
+    assert "ishlayapti" in _state(bot._settings)
