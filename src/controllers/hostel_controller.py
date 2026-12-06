@@ -38,6 +38,13 @@ class HostelController:
     ) -> RegistrationAddress:
         return self._addresses.create_hostel(address, template_source)
 
+    def edit_address(
+        self, address_id: UUID, changes: dict,
+        template_source: Path | None = None,
+    ) -> RegistrationAddress:
+        """Сақланган хостелни ўзгартириш — бланкаси билан бирга."""
+        return self._addresses.update(address_id, changes, template_source)
+
     def archive_address(self, address_id: UUID) -> None:
         self._addresses.archive(address_id)
 

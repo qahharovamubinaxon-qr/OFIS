@@ -127,22 +127,55 @@ def choose_stay_spot(controller: HostelController, parent, *, address=None,
 
 
 class AddHostelDialog(QDialog):
-    def __init__(self, controller: HostelController, parent=None) -> None:
+    def __init__(self, controller: HostelController, parent=None,
+                 address: RegistrationAddress | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Yangi xostel / Новый хостел")
+        self.editing = address
+        self.setWindowTitle("Xostelni tahrirlash / Изменить хостел" if address
+                            else "Yangi xostel / Новый хостел")
         self.setMinimumWidth(580)
         self._c = controller
         self._template: Path | None = None
-        self.spot: tuple[float, float] | None = None
+        self.spot: tuple[float, float] | None = (
+            (address.stay_from_x, address.stay_from_y)
+            if address is not None and address.stay_from_x is not None
+            and address.stay_from_y is not None else None)
 
         outer = QVBoxLayout(self)
         form = QFormLayout()
         self._edits: dict[str, QLineEdit] = {}
         for key, label in _FIELDS:
             e = QLineEdit()
+            if address is not None:
+                e.setText(str(getattr(address, key, "") or ""))
+                if key == "internal_code":
+                    # Код — бланка ётган папканинг номи; ўзгарса файл етим қолади.
+                    e.setReadOnly(True)
+                    e.setToolTip("Код ўзгармайди — бланка папкасининг номи")
             form.addRow(label, e)
             self._edits[key] = e
         outer.addLayout(form)
+
+    def changes(self) -> dict:
+        """Таҳрирлашда — катакчалардаги қийматлар."""
+        v = {k: e.text().strip() for k, e in self._edits.items()}
+        out: dict = {k: (v[k] or None) for k, _l in _FIELDS
+                     if k != "internal_code"}
+        out["label"] = v["label"] or v.get("ulitsa") or "Xostel"
+        out["host_fio"] = v["host_fio"] or "-"
+        out["address_text"] = ", ".join(
+            x for x in (v.get("oblast"), v.get("raion"), v.get("gorod"),
+                        v.get("ulitsa"),
+                        f"д. {v['dom']}" if v.get("dom") else "",
+                        f"к. {v['korpus']}" if v.get("korpus") else "",
+                        f"стр. {v['stroenie']}" if v.get("stroenie") else "")
+            if x) or "-"
+        if self.spot is not None:
+            out["stay_from_x"], out["stay_from_y"] = self.spot
+        return out
+
+    def template(self) -> Path | None:
+        return self._template
 
         hint = QLabel(
             "Jadvalni to'ldirsangiz — shablon avtomatik yasaladi (Times New Roman 10).\n"
@@ -240,6 +273,12 @@ class HostelView(QWidget):
 
         add = QPushButton("+ Yangi xostel")
         add.clicked.connect(self._add)
+        edit = QPushButton("✏️ Tahrirlash")
+        edit.setToolTip("Танланган хостелни ўзгартириш — кўча, уй, комната, "
+                        "хўжайин, ИНН. Бланка янги маълумот билан қайта "
+                        "босилади.")
+        edit.clicked.connect(self._edit)
+        row.addWidget(edit)
         arrange = QPushButton("📐 Матнларни жойлаш")
         arrange.setToolTip("Бланка экранга чиқади — матнларни суриб, "
                            "катта-кичик қилиб, шрифт ва рангини танлаб, "
@@ -474,6 +513,43 @@ class HostelView(QWidget):
                 self, "OK",
                 f"«{address.label}» бланкасининг матн жойлари сақланди — "
                 "бу манзилга босиладиган ҳар бир ҳужжат шу жойларга тушади.")
+
+    def _edit(self) -> None:
+        """Сақланган хостелни ўзгартириш — бланкаси билан бирга.
+
+        Манзил бланканинг ичига босилган, шунинг учун ўзгартиргандан кейин
+        бланка қайта босилади. Тайёр PDF юкланган хостелда буни қилиб
+        бўлмайди — ўшанда шундай дейилади.
+        """
+        from src.services.registration_address_service import can_reprint
+
+        address = self._selected()
+        if address is None:
+            QMessageBox.warning(self, "Diqqat", "Avval xostelni tanlang.")
+            return
+        dialog = AddHostelDialog(self._c, self, address=address)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            changed = self._c.edit_address(
+                address.id, dialog.changes(), dialog.template())
+        except OfisError as exc:
+            QMessageBox.warning(self, "Xato", exc.message)
+            return
+        except Exception as exc:  # noqa: BLE001 - surface to the user
+            QMessageBox.warning(self, "Xato", str(exc))
+            return
+        self.refresh()
+        if dialog.template() is None and not can_reprint(changed):
+            QMessageBox.information(
+                self, "Saqlandi",
+                "Ўзгаришлар сақланди. Лекин бу хостелнинг бланкаси тайёр PDF "
+                "бўлиб юкланган — манзил расмнинг ичида, шунинг учун қоғозда "
+                "эскиси қолади. Янгисини кўрсатиш учун янги PDF юкланг.")
+        else:
+            QMessageBox.information(
+                self, "Saqlandi",
+                "Хостел ўзгартирилди ва бланка қайта босилди.")
 
     def _add(self) -> None:
         dialog = AddHostelDialog(self._c, self)

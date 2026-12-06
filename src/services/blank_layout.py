@@ -37,8 +37,46 @@ def _safe(name: str) -> str:
     return "".join(c if c.isalnum() or c in " _-" else "_" for c in name).strip() or "blank"
 
 
-def layout_file(section: str, template: Path | str) -> Path:
+def _key(template: Path | str) -> str:
+    """A name that belongs to THIS blank and no other.
+
+    The file name alone does not: every registration address keeps its blank
+    as ``…/hostel_luzhskaya10/template.pdf``, so by name they are all
+    «template» — and the office found out the hard way, arranging the stay
+    date on one hostel and watching it move on every other one. The folder
+    the blank sits in is what tells them apart.
+    """
+    path = Path(template)
+    stem = _safe(path.stem)
+    parent = _safe(path.parent.name)
+    return f"{parent}__{stem}" if parent and parent != "blank" else stem
+
+
+def _legacy_file(section: str, template: Path | str) -> Path:
+    """Where this blank's layout was kept while the name alone was the key."""
     return _folder(section) / f"{_safe(Path(template).stem)}.json"
+
+
+def layout_file(section: str, template: Path | str) -> Path:
+    """This blank's own layout file, inheriting the shared one if it is new.
+
+    An address that was arranged before blanks were told apart has its work
+    in the old shared file. It is copied across the first time this blank is
+    asked for — so nothing an afternoon of lining up produced is lost, and
+    from then on each address stands on its own.
+    """
+    path = _folder(section) / f"{_key(template)}.json"
+    if not path.exists():
+        legacy = _legacy_file(section, template)
+        if legacy.exists() and legacy != path:
+            try:
+                shutil.copyfile(legacy, path)
+                log.info("%s: %s жойлашуви эски умумий файлдан кўчирилди",
+                         section, path.name)
+            except OSError as exc:
+                log.warning("%s: эски жойлашув кўчирилмади: %s", section, exc)
+                return legacy
+    return path
 
 
 def load(section: str, template: Path | str | None) -> dict:
@@ -82,11 +120,21 @@ def mark_file(section: str, template: Path | str, kind: str) -> Path | None:
     """Where this blank's signature or stamp is, if the office uploaded one."""
     if kind not in MARKS:
         return None
-    stem = _safe(Path(template).stem)
+    key, stem = _key(template), _safe(Path(template).stem)
     for suffix in _PICTURES:
-        found = _folder(section) / f"{stem}.{kind}{suffix}"
+        found = _folder(section) / f"{key}.{kind}{suffix}"
         if found.exists():
             return found
+    # эски умумий ном — биринчи сўралганда шу бланканинг ўзига кўчирилади
+    for suffix in _PICTURES:
+        legacy = _folder(section) / f"{stem}.{kind}{suffix}"
+        if legacy.exists():
+            target = _folder(section) / f"{key}.{kind}{suffix}"
+            try:
+                shutil.copyfile(legacy, target)
+            except OSError:
+                return legacy
+            return target
     return None
 
 
@@ -100,7 +148,7 @@ def set_mark(section: str, template: Path | str, kind: str,
         raise ValueError("PNG ёки JPG бўлиши керак")
     clear_mark(section, template, kind)
     target = (_folder(section)
-              / f"{_safe(Path(template).stem)}.{kind}{source.suffix.lower()}")
+              / f"{_key(template)}.{kind}{source.suffix.lower()}")
     shutil.copyfile(source, target)
     log.info("%s: %s — %s юкланди", section, Path(template).stem, kind)
     return target

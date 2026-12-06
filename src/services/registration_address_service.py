@@ -8,6 +8,7 @@ addresses share the one ``templates/registration/mapping.v1.json`` mapping.
 from __future__ import annotations
 
 import shutil
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -20,9 +21,78 @@ from src.domain.registration_address import RegistrationAddress
 log = get_logger(__name__)
 
 
+#: The parts of an address the program PRINTS onto the blank itself. When an
+#: address has them, its template was made here and can be made again; when it
+#: has none, a ready-made PDF was uploaded and what is printed on it is beyond
+#: the program's reach.
+_PRINTED_PARTS = ("oblast", "raion", "gorod", "ulitsa", "dom", "korpus",
+                  "stroenie", "kvartira")
+
+#: What may be changed on a saved address. ``internal_code`` is NOT here: it
+#: names the folder the blank lives in, and renaming it would leave the file
+#: behind while the record pointed at nothing.
+EDITABLE = ("label", "address_text", "host_fio", "organization_name", "inn",
+            "komnata", "regional_number", "notes",
+            # хостелнинг «бошланиш санаси» қаерга тушиши — ҳар бланкада бошқача
+            "stay_from_x", "stay_from_y", *_PRINTED_PARTS)
+
+
+def can_reprint(address: RegistrationAddress) -> bool:
+    """Can the program print this address's blank again?
+
+    Yes when the address was typed into the table (the program printed the
+    blank from it), no when a ready-made PDF was uploaded — then the address
+    is part of the picture and only a new PDF can change it.
+    """
+    return any(getattr(address, part, None) for part in _PRINTED_PARTS)
+
+
 class RegistrationAddressService:
     def __init__(self, repo: RegistrationAddressRepository) -> None:
         self._repo = repo
+
+    def update(
+        self,
+        address_id: UUID,
+        changes: dict,
+        template_source: Path | None = None,
+    ) -> RegistrationAddress:
+        """Change a saved address — and re-print its blank to match.
+
+        The street, the flat and the host are printed INTO the blank, so
+        changing them in the list alone would leave the list saying one thing
+        and the paper another. Whenever the program printed the blank, it
+        prints it again from the new values.
+
+        An address whose blank was uploaded ready-made cannot be re-printed:
+        the fields are saved, the PDF is left as it is, and
+        :func:`can_reprint` is how the caller knows to say so. A new PDF may
+        be handed in as ``template_source`` to replace it.
+        """
+        address = self._repo.get(address_id)
+        if address is None:
+            raise ValidationError("Address not found",
+                                  context={"id": str(address_id)})
+
+        wanted = {k: v for k, v in changes.items() if k in EDITABLE}
+        unknown = set(changes) - set(EDITABLE)
+        if unknown:
+            # Айниқса `internal_code`: уни ўзгартириш папкани ташлаб кетарди.
+            log.warning("Манзилда ўзгартириб бўлмайдиган майдонлар: %s",
+                        ", ".join(sorted(unknown)))
+        updated = address.model_copy(update={**wanted, "updated_at": datetime.now()})
+
+        if template_source is not None:
+            updated = updated.model_copy(
+                update={"template_path": self._import_template(updated, template_source)})
+        elif can_reprint(updated):
+            updated = self._rebuild_template(updated)
+
+        self._repo.upsert(updated)
+        log.info("Манзил таҳрирланди: %s (бланка %s)", updated.label,
+                 "қайта босилди" if template_source is not None
+                 or can_reprint(updated) else "ўзгармади")
+        return updated
 
     def list(self, kind: str | None = None) -> list[RegistrationAddress]:
         return self._repo.list_active(kind)

@@ -104,13 +104,29 @@ _ADDR_FIELDS = [
 ]
 
 
+def _summary(v: dict[str, str]) -> str:
+    """Манзилнинг рўйхатда кўринадиган бир қатори."""
+    return ", ".join(
+        x for x in (
+            v.get("oblast", ""), v.get("raion", ""), v.get("gorod", ""),
+            v.get("ulitsa", ""),
+            f"д. {v['dom']}" if v.get("dom") else "",
+            f"к. {v['korpus']}" if v.get("korpus") else "",
+            f"стр. {v['stroenie']}" if v.get("stroenie") else "",
+            f"кв. {v['kvartira']}" if v.get("kvartira") else "",
+        ) if x
+    )
+
+
 class AddAddressDialog(QDialog):
     """New address: fill the 10-field table (template built from the blank
     automatically) — or upload a ready-made pre-filled template instead."""
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, parent=None, address: RegistrationAddress | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Yangi manzil / Новый адрес")
+        self.editing = address
+        self.setWindowTitle("Manzilni tahrirlash / Изменить адрес" if address
+                            else "Yangi manzil / Новый адрес")
         self.setMinimumWidth(560)
         self._template: Path | None = None
 
@@ -119,6 +135,13 @@ class AddAddressDialog(QDialog):
         self._edits: dict[str, QLineEdit] = {}
         for key, label in _MAIN_FIELDS + _ADDR_FIELDS:
             e = QLineEdit()
+            if address is not None:
+                e.setText(str(getattr(address, key, "") or ""))
+                if key == "internal_code":
+                    # Код — бланка ётган папканинг номи. Уни ўзгартириш
+                    # файлни жойида қолдириб, ёзувни бўшликка қаратарди.
+                    e.setReadOnly(True)
+                    e.setToolTip("Код ўзгармайди — бланка папкасининг номи")
             form.addRow(label, e)
             self._edits[key] = e
         outer.addLayout(form)
@@ -151,17 +174,22 @@ class AddAddressDialog(QDialog):
             self._template = Path(path)
             self._tpl_label.setText(f"✓ {Path(path).name}")
 
+    def changes(self) -> dict[str, str | None]:
+        """Таҳрирлашда — катакчалардаги қийматлар, манзил сатри билан бирга."""
+        v = {k: e.text().strip() for k, e in self._edits.items()}
+        out: dict[str, str | None] = {
+            k: (v[k] or None) for k, _label in _ADDR_FIELDS}
+        out["label"] = v["label"] or out.get("ulitsa") or "Manzil"
+        out["host_fio"] = v["host_fio"] or "-"
+        out["address_text"] = _summary(v) or "-"
+        return out
+
+    def template(self) -> Path | None:
+        return self._template
+
     def build(self) -> tuple[RegistrationAddress, Path | None]:
         v = {k: e.text().strip() for k, e in self._edits.items()}
-        summary = ", ".join(
-            x for x in (
-                v["oblast"], v["raion"], v["gorod"], v["ulitsa"],
-                f"д. {v['dom']}" if v["dom"] else "",
-                f"к. {v['korpus']}" if v["korpus"] else "",
-                f"стр. {v['stroenie']}" if v["stroenie"] else "",
-                f"кв. {v['kvartira']}" if v["kvartira"] else "",
-            ) if x
-        )
+        summary = _summary(v)
         address = RegistrationAddress(
             label=v["label"] or summary or "Manzil",
             internal_code=v["internal_code"] or "addr",
@@ -202,6 +230,11 @@ class RegistrationView(QWidget):
 
         add = QPushButton("+ Yangi manzil")
         add.clicked.connect(self._add_address)
+        edit = QPushButton("✏️ Tahrirlash")
+        edit.setToolTip("Танланган манзилни ўзгартириш — кўча, уй, квартира, "
+                        "хўжайин. Бланка янги маълумот билан қайта босилади.")
+        edit.clicked.connect(self._edit_address)
+        row.addWidget(edit)
         arrange = QPushButton("📐 Матнларни жойлаш")
         arrange.setToolTip("Бланка ва унга ёзиладиган маълумотлар экранга "
                            "чиқади — сичқонча билан суриб, катта-кичик қилиб "
@@ -345,6 +378,41 @@ class RegistrationView(QWidget):
                 self, "OK",
                 f"«{address.label}» бланкасининг матн жойлари сақланди — "
                 "бу манзилга босиладиган ҳар бир ҳужжат шу жойларга тушади.")
+
+    def _edit_address(self) -> None:
+        """Сақланган манзилни ўзгартириш.
+
+        Манзил бланканинг ИЧИГА босилган, шунинг учун ўзгартиргандан кейин
+        бланка қайта босилади — акс ҳолда рўйхат бир нарса, қоғоз бошқа
+        нарса дерди. Тайёр PDF юкланган манзилда эса буни қилиб бўлмайди:
+        ўшанда айтилади.
+        """
+        from src.services.registration_address_service import can_reprint
+
+        address = self._selected_address()
+        if address is None:
+            self._warn("Avval manzilni tanlang.")
+            return
+        dialog = AddAddressDialog(self, address=address)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            changed = self._addresses_service.update(
+                address.id, dialog.changes(), template_source=dialog.template())
+        except Exception as exc:  # noqa: BLE001 - кўрсатилади
+            QMessageBox.critical(self, "Xato", str(exc))
+            return
+        self.refresh()
+        if dialog.template() is None and not can_reprint(changed):
+            QMessageBox.information(
+                self, "Saqlandi",
+                "Ўзгаришлар сақланди. Лекин бу манзилнинг бланкаси тайёр PDF "
+                "бўлиб юкланган — манзил расмнинг ичида, шунинг учун қоғозда "
+                "эскиси қолади. Янгисини кўрсатиш учун «Tayyor shablon…» "
+                "орқали янги PDF юкланг.")
+        else:
+            QMessageBox.information(self, "Saqlandi",
+                                    "Манзил ўзгартирилди ва бланка қайта босилди.")
 
     def _add_address(self) -> None:
         dialog = AddAddressDialog(self)
