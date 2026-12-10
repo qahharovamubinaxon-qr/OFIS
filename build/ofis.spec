@@ -22,7 +22,16 @@ _datas = [
 _binaries = []
 _hidden = ["PIL", "PIL.Image", "PIL.ImageOps", "qrcode",
            "photo_tools", "photo_tools.person_photo", "photo_tools.docscan",
-           "photo_tools.models", "photo_tools.cli"]
+           "photo_tools.models", "photo_tools.cli",
+           # HTTPS нинг ўзи учун. PyInstaller `encodings` папкасини бутунлай
+           # қўшади, лекин ичидагиларнинг импортларини ТАҲЛИЛ ҚИЛМАЙДИ:
+           # `encodings/idna.py` эса биринчи қаторида `stringprep` ва
+           # `unicodedata` ни сўрайди. Улар тушмаса кодек юкланмайди, Python
+           # «unknown encoding: idna» дейди, ва ҲАР ҚАНДАЙ HTTPS мурожаат
+           # йиқилади — офисда Gemini ҳам, imgbb ҳам шундан ишламай қолган
+           # эди (логда 48 марта). Манбадан ишлаганда билинмайди: у ерда
+           # бутун stdlib жойида.
+           "encodings.idna", "stringprep", "unicodedata"]
 
 # basicsr (GFPGAN боғламаси) эски torchvision.transforms.functional_tensor ни
 # импорт қилади — у torchvision ≥0.17 да олиб ташланган. PyInstaller Analysis
