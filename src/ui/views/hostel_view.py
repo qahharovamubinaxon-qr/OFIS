@@ -156,27 +156,6 @@ class AddHostelDialog(QDialog):
             self._edits[key] = e
         outer.addLayout(form)
 
-    def changes(self) -> dict:
-        """Таҳрирлашда — катакчалардаги қийматлар."""
-        v = {k: e.text().strip() for k, e in self._edits.items()}
-        out: dict = {k: (v[k] or None) for k, _l in _FIELDS
-                     if k != "internal_code"}
-        out["label"] = v["label"] or v.get("ulitsa") or "Xostel"
-        out["host_fio"] = v["host_fio"] or "-"
-        out["address_text"] = ", ".join(
-            x for x in (v.get("oblast"), v.get("raion"), v.get("gorod"),
-                        v.get("ulitsa"),
-                        f"д. {v['dom']}" if v.get("dom") else "",
-                        f"к. {v['korpus']}" if v.get("korpus") else "",
-                        f"стр. {v['stroenie']}" if v.get("stroenie") else "")
-            if x) or "-"
-        if self.spot is not None:
-            out["stay_from_x"], out["stay_from_y"] = self.spot
-        return out
-
-    def template(self) -> Path | None:
-        return self._template
-
         hint = QLabel(
             "Jadvalni to'ldirsangiz — shablon avtomatik yasaladi (Times New Roman 10).\n"
             "Yoki tayyor to'ldirilgan xostel shabloni PDF yuklang:"
@@ -206,6 +185,27 @@ class AddHostelDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
+
+    def changes(self) -> dict:
+        """Таҳрирлашда — катакчалардаги қийматлар."""
+        v = {k: e.text().strip() for k, e in self._edits.items()}
+        out: dict = {k: (v[k] or None) for k, _l in _FIELDS
+                     if k != "internal_code"}
+        out["label"] = v["label"] or v.get("ulitsa") or "Xostel"
+        out["host_fio"] = v["host_fio"] or "-"
+        out["address_text"] = ", ".join(
+            x for x in (v.get("oblast"), v.get("raion"), v.get("gorod"),
+                        v.get("ulitsa"),
+                        f"д. {v['dom']}" if v.get("dom") else "",
+                        f"к. {v['korpus']}" if v.get("korpus") else "",
+                        f"стр. {v['stroenie']}" if v.get("stroenie") else "")
+            if x) or "-"
+        if self.spot is not None:
+            out["stay_from_x"], out["stay_from_y"] = self.spot
+        return out
+
+    def template(self) -> Path | None:
+        return self._template
 
     def _pick_template(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Xostel shabloni PDF", "", "PDF (*.pdf)")
