@@ -120,6 +120,8 @@ _NAV = [
     (None, "nav.photo", "РАСМ-ФОТО", "Документ учун 3×4 расм тайёрлаш", "📷"),
     (None, "nav.jpg2pdf", "JPG→PDF", "Расмлардан PDF йиғиш", "🖼️"),
     (None, "nav.summa", "СУММА-ДАТА", "Сумма ва санани пропись қилиш", "🔢"),
+    (None, "nav.mrzcheck", "МРЗ ТЕКШИРУВ",
+     "Паспорт / виза МРЗ назорат рақамларини текшириш", "🔍"),
     ("БАЗА", "nav.companies", "Companies", "Templates, logos and company data", "🏢"),
     (None, "nav.archive", "Archive",
      "Every generated package, by year and company", "🗂️"),
@@ -187,6 +189,10 @@ class MainWindow(QMainWindow):
             self.reset_current_view)
 
     def _make_view(self, key: str, title: str, subtitle: str) -> QWidget:
+        if key == "nav.mrzcheck":
+            from src.ui.views.mrz_check_view import MrzCheckView
+
+            return MrzCheckView(self._container.resolve(OcrService))
         if key == "nav.dashboard":
             from src.ui.sections import sections_from_nav
 
