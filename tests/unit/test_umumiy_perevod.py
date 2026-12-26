@@ -104,7 +104,7 @@ def test_worker_data_replaced(monkeypatch, tmp_path) -> None:
     result = svc.run(monkeypatch, source, form_date=date(2026, 7, 26))
 
     assert result.replacements == 3
-    text = "".join(p.get_text() for p in fitz.open(result.pdf_path))
+    text = _plain("".join(p.get_text() for p in fitz.open(result.pdf_path)))
     assert "ИСАКОВ ШАХБОЗ" in text
     assert "РАХИМОВ" not in text
     assert "FA7822242" in text
@@ -121,7 +121,7 @@ def test_company_requisites_are_protected(monkeypatch, tmp_path) -> None:
     result = svc.run(monkeypatch, source, form_date=date(2026, 7, 26))
 
     assert result.replacements == 0
-    text = "".join(p.get_text() for p in fitz.open(result.pdf_path))
+    text = _plain("".join(p.get_text() for p in fitz.open(result.pdf_path)))
     assert "7733481040" in text
     assert "9999999999" not in text
 
@@ -151,7 +151,7 @@ def test_scanned_pdf_is_read_as_images_not_rejected(monkeypatch, tmp_path) -> No
                           form_date=date(2026, 7, 26))
 
     assert result.replacements == 1
-    text = "".join(p.get_text() for p in fitz.open(result.pdf_path))
+    text = _plain("".join(p.get_text() for p in fitz.open(result.pdf_path)))
     assert "ИСАКОВ" in text, "the new worker's name was not written in"
 
 

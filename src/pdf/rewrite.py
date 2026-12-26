@@ -148,11 +148,30 @@ def install_font(page: fitz.Page, family: str = "OfisSansRegular",
 # ------------------------------------------------------------------ proving
 
 
+def plain_text(text: str) -> str:
+    """PDF дан ўқилган матнни таққослашга яроқли ҳолга келтириш.
+
+    Ҳужжатларимиз Times (OfisSerif) билан ёзилади, ва MuPDF ўша шрифт
+    билан ёзилган ПРОБЕЛНИ ўқиганда узилмас пробел (U+00A0) қилиб
+    қайтаради. Шунинг учун «РАХИМОВ БАДРИДДИН» ҳужжатда
+    «РАХИМОВ\xa0БАДРИДДИН» бўлиб кўринади: оддий `in` таққослаш уни
+    топмайди, ва «ишчи маълумотлари топилмади» дейилади ёки битта
+    алмаштириш тушиб қолади. Бу ерда ҳар қандай бўшлиқ оддий пробелга
+    келтирилади. `search_for()` га бунинг аҳамияти йўқ — у иккаласини
+    ҳам топади (текширилган).
+    """
+    return " ".join((text or "").split())
+
+
 def read_text(pdf: Path) -> str:
-    """Everything the finished document actually says."""
+    """Everything the finished document actually says.
+
+    NBSP оддий пробелга келтирилади (қаторлар сақланади): қоғозда пробел
+    турибди, MuPDF уни шундай ёзиши ўқувчининг иши эмас.
+    """
     doc = fitz.open(str(pdf))
     try:
-        return "\n".join(page.get_text() for page in doc)
+        return "\n".join(page.get_text() for page in doc).replace("\xa0", " ")
     finally:
         doc.close()
 

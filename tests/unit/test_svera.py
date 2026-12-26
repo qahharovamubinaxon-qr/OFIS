@@ -88,7 +88,9 @@ def test_seed_and_generate(container) -> None:
     assert result.po_number == po
     doc = fitz.open(str(result.pdf_path))
     assert doc.page_count == 2
-    protocol, udo = doc[0].get_text(), doc[1].get_text()
+    # MuPDF Times билан ёзилган пробелни NBSP қилиб қайтаради
+    protocol, udo = (doc[0].get_text().replace("\xa0", " "),
+                     doc[1].get_text().replace("\xa0", " "))
     assert f"ПРОТОКОЛ № ПО{po}" in " ".join(protocol.split())
     assert "Шукурову Зарифу Севиновичу" in " ".join(udo.split())
     # the centre's round stamp is printed on the certificate page
@@ -218,10 +220,14 @@ def test_the_right_card_qualification_wraps_too() -> None:
         profession="Монтажник", qualification=qualification,
         issue_date="28.07.2026 г.", basis="—"))
 
+    # MuPDF Times билан ёзилган пробелни NBSP қилиб қайтаради
+    def _said(span: dict) -> str:
+        return span["text"].replace("\xa0", " ")
+
     lines = [sp for b in page.get_text("dict")["blocks"]
              for ln in b.get("lines", []) for sp in ln["spans"]
-             if "Монтажник по монтажу" in sp["text"]
-             or "железобетонных конструкций" in sp["text"]]
+             if "Монтажник по монтажу" in _said(sp)
+             or "железобетонных конструкций" in _said(sp)]
     assert len(lines) == 2, [sp["text"] for sp in lines]
     assert lines[0]["size"] == lines[1]["size"]
     # readable, where one squeezed line came out around 5pt

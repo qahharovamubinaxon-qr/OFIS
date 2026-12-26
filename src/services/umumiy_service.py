@@ -33,6 +33,7 @@ from src.common.logging import get_logger
 from src.config import paths
 from src.domain.documents import Passport, Patent
 from src.pdf.engine import _font_file
+from src.pdf.rewrite import plain_text
 from src.pdf.formatters import _date_dmy
 
 log = get_logger(__name__)
@@ -115,8 +116,8 @@ def _page_lines(doc: fitz.Document) -> list[dict]:
                 spans = line.get("spans", [])
                 if not spans:
                     continue
-                text = "".join(s["text"] for s in spans)
-                if not text.strip():
+                text = plain_text("".join(s["text"] for s in spans))
+                if not text:
                     continue
                 out.append({
                     "page": pno,
@@ -225,7 +226,7 @@ class UmumiyService:
             if old == new or _PROTECTED.search(old):
                 continue
             info = lines[idx]
-            if old not in info["text"]:
+            if plain_text(old) not in plain_text(info["text"]):
                 continue
             page = doc[info["page"]]
             hits = page.search_for(old)

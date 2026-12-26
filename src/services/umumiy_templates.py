@@ -39,6 +39,7 @@ from src.common.logging import get_logger
 from src.config import paths
 from src.domain.documents import Passport, Patent
 from src.pdf.engine import _font_file
+from src.pdf.rewrite import plain_text
 from src.services.umumiy_fields import (
     FIELD_KEYS,
     FIELD_LABELS,
@@ -142,8 +143,8 @@ def _lines_of(doc: fitz.Document) -> list[dict]:
                 spans = line.get("spans", [])
                 if not spans:
                     continue
-                text = "".join(s["text"] for s in spans)
-                if not text.strip():
+                text = plain_text("".join(s["text"] for s in spans))
+                if not text:
                     continue
                 span = spans[0]
                 out.append({
@@ -296,7 +297,7 @@ class UmumiyTemplateService:
             if _PROTECTED.search(text):
                 continue
             info = lines[idx]
-            if text not in info["text"]:
+            if plain_text(text) not in plain_text(info["text"]):
                 continue
             hits = doc[info["page"]].search_for(text)
             if not hits:
