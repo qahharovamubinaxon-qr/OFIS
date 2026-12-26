@@ -9,10 +9,12 @@ addressed for certification by the office's notary; the draft is saved as BOTH
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from src.ai.russian import RUSSIAN_RULES
 from src.ai.text_client import ask
 from src.common.errors import OfisError
 from src.common.logging import get_logger
@@ -59,6 +61,7 @@ DOVER_TYPES = [
 ]
 
 _SYSTEM = (
+    RUSSIAN_RULES +
     "Ты — помощник московского нотариуса. Составь ПОЛНЫЙ текст нотариального "
     "документа (доверенность / согласие / заявление) по стандартам нотариальной "
     "практики города Москвы и законодательства РФ (ГК РФ, Основы законодательства "
@@ -80,6 +83,21 @@ _SYSTEM = (
     "удостоверено мной, {notary}, нотариусом города Москвы.» и «…подписано "
     "гражданином <ФИО> в моем присутствии. Личность его установлена, "
     "дееспособность проверена.»\n"
+    "ЧЕГО В ДОКУМЕНТАХ НЕТ — ТОГО НЕ ПИШИ. Нотариальный акт говорит только "
+    "то, что стоит в паспортах. Если какого-то сведения на фотографиях нет "
+    "и оператор его не назвал — НЕ упоминай его ВОВСЕ: ни словом, ни "
+    "подписанным пропуском «________». Пустая графа с подписью — это дыра в "
+    "акте, и нотариус возвращает его обратно.\n"
+    "* АДРЕС РЕГИСТРАЦИИ (прописка). Его нет в паспортах Узбекистана, "
+    "Таджикистана и Киргизии. Пиши «зарегистрирован(а) по адресу: …» ТОЛЬКО "
+    "если адрес виден на фотографии (отметка о регистрации, вид на "
+    "жительство) или назван оператором в задании. Иначе о регистрации НЕ "
+    "пиши ни слова — никаких «зарегистрирован: ________».\n"
+    "* КОД ПОДРАЗДЕЛЕНИЯ. Он напечатан в российском паспорте, а в паспортах "
+    "Узбекистана, Таджикистана и Киргизии его НЕТ. Пиши его, только если "
+    "он виден на фото; иначе не упоминай.\n"
+    "* То же про любое другое сведение: место рождения, семейное положение, "
+    "ИНН, СНИЛС — есть в документе, пиши; нет — молчи.\n"
     "НЕ пиши строки про реестровый номер, тариф и подпись нотариуса — их "
     "добавляет программа. КАЖДЫЙ абзац пиши ОДНОЙ длинной строкой — не "
     "переноси строки внутри абзаца и не выравнивай текст пробелами. Верни "
@@ -93,6 +111,47 @@ class DoverResult:
     pdf_path: Path
     series: str = ""
     reestr: int = 0
+
+
+#: Ҳужжатда бор, лекин ўқилмаган жой — нотариуснинг оддий белгиси.
+#: Лекин «зарегистрирован: ________» каби ЙЎҚ маълумот учун қўйилган
+#: бўш жой — актдаги тешик, нотариус уни қайтаради.
+_HOLE = re.compile(r"_{3,}")
+
+#: Имзо қатори — ҳақиқий бўш жой, одам ўша ерга қўл қўяди. Тегилмайди.
+_REAL_BLANKS = ("подпись", "подписал", "подписано")
+
+
+def without_empty_clauses(text: str) -> str:
+    """Йўқ маълумот учун қолдирилган бўш жойларни олиб ташлаш.
+
+    Оператор шуни сўради: ҳужжат фақат паспортда ЁЗИЛГАН нарсани айтсин.
+    Паспортда прописка ҳам, код подразделения ҳам йўқ (ЎЗБ/ТЖК/КГЗ), ва
+    ИИ улар учун «зарегистрирован: ________» деб бўш жой қолдирарди.
+    Кўрсатмада бу ман қилинди, бу эса кафолат: кўрсатма унутилса ҳам
+    бундай бўлак ҳужжатга тушмайди.
+
+    Имзо қатори тегилмайди — у ҳақиқий бўш жой.
+    """
+    out: list[str] = []
+    for line in text.splitlines():
+        if line.strip().lower().startswith(_REAL_BLANKS):
+            out.append(line)
+            continue
+        if not _HOLE.search(line):
+            out.append(line)
+            continue
+        kept = [c for c in line.split(",") if not _HOLE.search(c)]
+        cleaned = ", ".join(c.strip() for c in kept if c.strip())
+        if not cleaned:
+            continue
+        cleaned = re.sub(r"\s+([.;:])", r"\1", cleaned)   # «паспорт 12345 .»
+        # Гап охиридаги бўлак кетса, нуқта ҳам у билан кетади — қайтарилади.
+        ending = line.rstrip()[-1:]
+        if ending in ".;!?" and not cleaned.endswith((".", ";", "!", "?")):
+            cleaned += ending
+        out.append(cleaned)
+    return "\n".join(out)
 
 
 def _passport_block(label: str, p: Passport | None) -> str:
@@ -164,7 +223,9 @@ class DoverService:
         user = (
             f"{chosen}Дата составления: {_date_dmy(form_date)}. "
             "Данные сторон и объекта (авто и т.п.) возьми из приложенных фото "
-            "документов (паспорта, СТС и др.); нечитаемое оставь как «________». "
+            "документов (паспорта, СТС и др.). Если поле в документе ЕСТЬ, но "
+            "не читается — оставь «________» только для него; если поля в "
+            "документе ВООБЩЕ НЕТ — не упоминай его. "
             f"Задание от оператора (кто, кому, для чего): {description or 'не указано'}"
         )
         shrunk = [prepare_image(img) for img in images[:15]]
@@ -179,7 +240,8 @@ class DoverService:
         tarif = self._str_setting(KEY_TARIF, DEFAULT_TARIF)
         series = (f"{self._str_setting(KEY_SERIES_PREFIX, DEFAULT_SERIES_PREFIX)} "
                   f"{self._counter(KEY_SERIES_NEXT, DEFAULT_SERIES_NEXT)}")
-        final = finalize_notarial_text(text, reestr=reestr, tarif=tarif,
+        final = finalize_notarial_text(without_empty_clauses(text),
+                                       reestr=reestr, tarif=tarif,
                                        notary_short=NOTARY_SHORT)
 
         title = next((ln.strip() for ln in final.splitlines() if ln.strip()),

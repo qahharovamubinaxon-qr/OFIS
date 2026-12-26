@@ -53,10 +53,11 @@ def test_render_pdf_with_series(tmp_path: Path) -> None:
     render_dover_pdf(final, out, series="77 АВ 2463964")
     doc = fitz.open(out)
     assert doc.page_count >= 1
-    page_text = doc[0].get_text()
+    # MuPDF Times билан ёзилган пробелни NBSP қилиб қайтаради
+    page_text = doc[0].get_text().replace("\xa0", " ")
     assert "77 АВ 2463964" in page_text
     assert "СОГЛАСИЕ" in page_text
-    full = "".join(p.get_text() for p in doc)
+    full = "".join(p.get_text() for p in doc).replace("\xa0", " ")
     assert "№ 12855" in full
     # blank background image present on page 1 (bundled scan)
     assert doc[0].get_images()
