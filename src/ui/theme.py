@@ -63,7 +63,6 @@ PAPER: dict[str, str] = {
     "nav.perevod": "brass",
     "nav.uzbspravka": "sage",      # ўзбек давлат портали — яшил муҳр
     "nav.kukpatent": "sage",       # картанинг ўзи яшил-кўк
-    "nav.amina": "violet",         # телефондаги илова
     "nav.universal": "brass",      # ҳар хил бланка — нейтрал
 }
 
