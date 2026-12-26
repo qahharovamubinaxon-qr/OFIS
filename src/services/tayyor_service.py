@@ -121,32 +121,136 @@ def home() -> Path:
     return folder
 
 
-# ----------------------------------------------------------- печать, имзо
-def picture_of(which: str) -> Path | None:
-    """Идоранинг печати ёки имзоси — бир марта юкланади, доим шу ишлатилади."""
-    if which not in PICTURES:
-        return None
-    found = home() / f"{which}.png"
-    return found if found.exists() else None
+# -------------------------------------------------- номли печать ва имзо
+#: Идорада бир неча фирма бор, ва ҳар бирининг ўз печати. Шунинг учун
+#: печать ҳам, имзо ҳам НОМ билан сақланади, ва қайси ишлатилиши ҳар
+#: ҳужжатда танланади. Фирма қўшилганда код ўзгармайди.
+FOLDER_OF = {STAMP: "stamps", SIGNATURE: "signatures"}
+
+#: Расм қандай кўринишда келиши мумкин.
+PICTURE_KINDS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
 
-def set_picture(which: str, source: Path | str) -> Path:
+def _safe(name: str) -> str:
+    """Ном — папка номи ҳам бўлади, шунинг учун хавфсиз ҳолга келтирилади."""
+    clean = "".join(c for c in (name or "").strip()
+                    if c.isalnum() or c in " -_()№.").strip()
+    if not clean:
+        raise ValidationError("Ном ёзилмади.")
+    return clean[:60]
+
+
+def _shelf(which: str) -> Path:
     if which not in PICTURES:
         raise ValidationError(f"«{which}» — расм эмас.")
+    folder = home() / FOLDER_OF[which]
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def picture_names(which: str) -> list[str]:
+    """Сақланган печатлар (ёки имзолар) рўйхати — алифбо бўйича."""
+    return sorted(p.stem for p in _shelf(which).iterdir()
+                  if p.suffix.lower() in PICTURE_KINDS)
+
+
+def picture_of(which: str, name: str = "") -> Path | None:
+    """Номи айтилган печать/имзо. Ном айтилмаса — биттагина бўлса ўша.
+
+    Биттагина бўлса номини сўраб ўтирмайди: кўп идорада битта печать
+    бор, ва ҳар ҳужжатда уни танлаб ўтириш — ортиқча иш.
+    """
+    shelf = _shelf(which)
+    if name:
+        for kind in PICTURE_KINDS:
+            found = shelf / f"{_safe(name)}{kind}"
+            if found.exists():
+                return found
+        return None
+    have = [p for p in sorted(shelf.iterdir())
+            if p.suffix.lower() in PICTURE_KINDS]
+    return have[0] if len(have) == 1 else None
+
+
+def set_picture(which: str, source: Path | str, name: str) -> Path:
+    """Фирманинг печати ёки имзоси — номи билан сақланади."""
     src = Path(source)
     if not src.exists():
         raise ValidationError(f"Файл топилмади: {src.name}")
-    dest = home() / f"{which}.png"
+    if src.suffix.lower() not in PICTURE_KINDS:
+        raise ValidationError(f"«{src.suffix}» — расм эмас.")
+    dest = _shelf(which) / f"{_safe(name)}{src.suffix.lower()}"
     shutil.copyfile(src, dest)
-    log.info("ТАЙЁР: %s юкланди (%s)", which, src.name)
+    log.info("ТАЙЁР: %s «%s» юкланди", which, dest.stem)
     return dest
 
 
-def clear_picture(which: str) -> None:
-    found = picture_of(which)
+def clear_picture(which: str, name: str) -> None:
+    found = picture_of(which, name)
     if found is not None:
         found.unlink()
-        log.info("ТАЙЁР: %s ўчирилди", which)
+        log.info("ТАЙЁР: %s «%s» ўчирилди", which, name)
+
+
+# ------------------------------------------------------------- бланкалар
+BLANKS = "blanks"
+FRONT, BACK = "front", "back"
+
+#: Бланканинг олди ва орқаси расм ҳам, ПДФ ҳам бўлиши мумкин.
+BLANK_KINDS = PICTURE_KINDS + (".pdf",)
+
+
+def _blanks() -> Path:
+    folder = home() / BLANKS
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def blank_names() -> list[str]:
+    """Сақланган бланкалар — идорада 2-3 хили бўлади."""
+    return sorted(p.name for p in _blanks().iterdir() if p.is_dir())
+
+
+def blank_sides(name: str) -> dict[str, Path]:
+    """Шу бланканинг олди ва орқаси — борича."""
+    home_of = _blanks() / _safe(name)
+    out: dict[str, Path] = {}
+    if not home_of.is_dir():
+        return out
+    for side in (FRONT, BACK):
+        for kind in BLANK_KINDS:
+            found = home_of / f"{side}{kind}"
+            if found.exists():
+                out[side] = found
+                break
+    return out
+
+
+def set_blank_side(name: str, side: str, source: Path | str) -> Path:
+    if side not in (FRONT, BACK):
+        raise ValidationError("Бланканинг олди ёки орқаси бўлиши керак.")
+    src = Path(source)
+    if not src.exists():
+        raise ValidationError(f"Файл топилмади: {src.name}")
+    if src.suffix.lower() not in BLANK_KINDS:
+        raise ValidationError(f"«{src.suffix}» — бланка эмас.")
+    home_of = _blanks() / _safe(name)
+    home_of.mkdir(parents=True, exist_ok=True)
+    for kind in BLANK_KINDS:                     # эскиси қолиб кетмасин
+        old = home_of / f"{side}{kind}"
+        if old.exists():
+            old.unlink()
+    dest = home_of / f"{side}{src.suffix.lower()}"
+    shutil.copyfile(src, dest)
+    log.info("ТАЙЁР: «%s» бланкасининг %s и юкланди", _safe(name), side)
+    return dest
+
+
+def remove_blank(name: str) -> None:
+    home_of = _blanks() / _safe(name)
+    if home_of.is_dir():
+        shutil.rmtree(home_of, ignore_errors=True)
+        log.info("ТАЙЁР: «%s» бланкаси ўчирилди", _safe(name))
 
 
 # ------------------------------------------------------------- жойлар
@@ -307,6 +411,104 @@ def inked(png: bytes, colour: tuple[float, float, float]) -> bytes:
         return buffer.getvalue()
 
 
+# --------------------------------------------- ҳужжатни бланкага қўйиш
+#: Шу даражадан ёруғ пиксел — қоғознинг фони, ҳужжатнинг ўзи эмас.
+#: Сканерда фон соф оқ бўлмайди, шунинг учун 255 эмас.
+WHITE = 236
+
+#: Варақнинг шунча қисмини расм эгалласа — бу сканер қилинган варақ.
+SCANNED = 0.6
+
+#: Шаффофлаштиришда варақ қайси аниқликда расмга айлантирилади.
+SEE_DPI = 200
+
+
+def _scanned_part(page: fitz.Page) -> float:
+    """Варақнинг қанча қисмини расм эгаллаган."""
+    area = page.rect.get_area() or 1.0
+    widest = 0.0
+    for info in page.get_images(full=True):
+        for rect in page.get_image_rects(info[0]):
+            widest = max(widest, rect.get_area() / area)
+    return widest
+
+
+def see_through(png: bytes) -> bytes:
+    """Оқ фонни шаффоф қилиш — бланка остидан кўриниб турсин.
+
+    Сканер қилинган ҳужжат — бу оқ қоғознинг расми. Уни бланка устига
+    шундайлигича қўйилса, оқ тўртбурчак бланканинг бутун безагини ёпиб
+    қўяди. Шунинг учун ёруғ пикселлар шаффоф қилинади, ёзув эса жойида
+    қолади.
+    """
+    from io import BytesIO
+
+    from PIL import Image
+
+    with Image.open(BytesIO(png)) as source:
+        sheet = source.convert("RGBA")
+        raw = sheet.tobytes()
+        made = bytearray(raw)
+        for i in range(0, len(raw), 4):
+            if raw[i] >= WHITE and raw[i + 1] >= WHITE and raw[i + 2] >= WHITE:
+                made[i + 3] = 0
+        out = Image.frombytes("RGBA", sheet.size, bytes(made))
+        buffer = BytesIO()
+        out.save(buffer, format="PNG")
+        return buffer.getvalue()
+
+
+def _lay_blank(page: fitz.Page, sheet: Path) -> None:
+    """Бланкани варақнинг фонига ёйиш."""
+    if sheet.suffix.lower() == ".pdf":
+        with fitz.open(str(sheet)) as paper:
+            if paper.page_count:
+                page.show_pdf_page(page.rect, paper, 0, overlay=False)
+        return
+    page.insert_image(page.rect, filename=str(sheet), overlay=False,
+                      keep_proportion=False)
+
+
+def _compose(doc: fitz.Document, name: str, out: Path) -> Path:
+    """Ҳужжатни бланканинг устига кўчириш: 1-варақ олдига, 2-варақ орқасига."""
+    sides = blank_sides(name)
+    if not sides:
+        raise ValidationError(f"«{name}» бланкаси топилмади.")
+    front = sides.get(FRONT) or sides.get(BACK)
+    back = sides.get(BACK) or front
+
+    made = fitz.open()
+    try:
+        for index in range(doc.page_count):
+            source = doc[index]
+            page = made.new_page(width=source.rect.width,
+                                 height=source.rect.height)
+            _lay_blank(page, front if index % 2 == 0 else back)
+            if _scanned_part(source) >= SCANNED:
+                # Сканер варақ: оқ фони бланкани ёпмасин деб, бутун варақ
+                # расмга айлантирилиб шаффофлаштирилади. Шу йўлда биз
+                # қўйган печать ва имзо ҳам ўз жойида қолади.
+                pixels = source.get_pixmap(dpi=SEE_DPI).tobytes("png")
+                page.insert_image(page.rect, stream=see_through(pixels),
+                                  overlay=True)
+            else:
+                # Матнли ҳужжат: фони умуман йўқ, шунинг учун шундайлигича
+                # устига қўйилади ва ёзув ўткир қолади.
+                page.show_pdf_page(page.rect, doc, index, overlay=True)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        made.save(str(out), garbage=4, deflate=True)
+    finally:
+        made.close()
+    log.info("ТАЙЁР: «%s» бланкасига қўйилди (%d варақ)", name, doc.page_count)
+    return out
+
+
+def on_blank(pdf: Path | str, name: str, out: Path) -> Path:
+    """Тайёр ҳужжатни бланканинг устига қўйиб, янги ПДФ қилиш."""
+    with fitz.open(str(pdf)) as doc:
+        return _compose(doc, name, out)
+
+
 def after_name(pdf: Path | str, fio: Spot, text: str,
                chosen: dict[str, Style] | None = None) -> Spot:
     """ФИО ёзиб тугагандан кейинги жой — имзо ўша ерга тушади.
@@ -324,8 +526,15 @@ def after_name(pdf: Path | str, fio: Spot, text: str,
 
 
 def apply(pdf: Path | str, data: UniversalData, spots: dict[str, Spot],
-          out: Path, *, chosen: dict[str, Style] | None = None) -> ReadyResult:
-    """Ҳужжатга печать, ФИО ва имзони қўйиб, янги ПДФ қилиб сақлаш."""
+          out: Path, *, chosen: dict[str, Style] | None = None,
+          names: dict[str, str] | None = None,
+          blank: str = "") -> ReadyResult:
+    """Ҳужжатга печать, ФИО ва имзони қўйиб, янги ПДФ қилиб сақлаш.
+
+    ``names`` — қайси фирманинг печати ва имзоси ишлатилиши. ``blank``
+    айтилса, тайёр ҳужжат ўша бланканинг устига кўчирилади: биринчи
+    варақ олдига, иккинчиси орқасига.
+    """
     source = Path(pdf)
     if not source.exists():
         raise ValidationError(f"Ҳужжат топилмади: {source.name}")
@@ -338,10 +547,12 @@ def apply(pdf: Path | str, data: UniversalData, spots: dict[str, Spot],
     for which in PICTURES:
         if which not in placed:
             continue
-        kept = picture_of(which)
+        wanted = (names or {}).get(which, "")
+        kept = picture_of(which, wanted)
         if kept is None:
             raise ValidationError(
-                f"{WHAT_LABELS[which]} юкланмаган — аввал расмини юкланг.")
+                f"{WHAT_LABELS[which]} танланмаган — аввал расмини юкланг "
+                "ва қайси фирманики эканини танланг.")
         png = kept.read_bytes()
         if which == SIGNATURE:
             png = inked(png, style[SIGNATURE].colour)
@@ -349,7 +560,12 @@ def apply(pdf: Path | str, data: UniversalData, spots: dict[str, Spot],
 
     fields = [_field(what, spot, style[what]) for what, spot in placed.items()]
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(render(data, source, fields))
+    stamped = render(data, source, fields)
+    if blank:
+        with fitz.open("pdf", stamped) as ready:
+            _compose(ready, blank, out)
+    else:
+        out.write_bytes(stamped)
     log.info("ТАЙЁР: %s → %s (%s)", source.name, out.name,
              ", ".join(sorted(placed)))
     return ReadyResult(pdf=out, placed=tuple(sorted(placed)))

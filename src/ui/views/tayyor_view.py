@@ -20,10 +20,12 @@ from pathlib import Path
 
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -81,24 +83,53 @@ class TayyorView(QWidget):
         root.addWidget(panelled("ҲУЖЖАТГА ЁЗИЛАДИГАН ФИО", who))
 
         # -------------------------------------------------- муҳр ва имзо
+        # Идорада бир неча фирма бор, ҳар бирининг ўз печати — шунинг
+        # учун рўйхатдан танланади, ва янгиси ном билан юкланади.
         kept = QFormLayout()
-        self._stamp_state = QLabel()
-        self._sign_state = QLabel()
-        for which, state, title in (
-                (STAMP, self._stamp_state, "Печать:"),
-                (SIGNATURE, self._sign_state, "Имзо:")):
+        self._picked: dict[str, QComboBox] = {}
+        for which, title in ((STAMP, "Печать:"), (SIGNATURE, "Имзо:")):
             row = QHBoxLayout()
-            row.addWidget(state, 1)
+            box = QComboBox()
+            self._picked[which] = box
+            row.addWidget(box, 1)
             upload = QPushButton("Юклаш…")
             upload.clicked.connect(lambda _c=False, w=which: self._upload(w))
             row.addWidget(upload)
+            drop = QPushButton("Ўчириш")
+            drop.clicked.connect(lambda _c=False, w=which: self._drop(w))
+            row.addWidget(drop)
             holder = QWidget()
             holder.setLayout(row)
             kept.addRow(title, holder)
         self._after = QCheckBox("Имзо ФИО дан кейин турсин (битта пробел ташлаб)")
         self._after.setChecked(True)
         kept.addRow("", self._after)
-        root.addWidget(panelled("ИДОРАНИНГ ПЕЧАТИ ВА ИМЗОСИ", kept))
+        root.addWidget(panelled("ФИРМАНИНГ ПЕЧАТИ ВА ИМЗОСИ", kept))
+
+        # -------------------------------------------------- бланка
+        paper = QFormLayout()
+        self._on_blank = QCheckBox("Ҳужжат бланканинг устига қўйилсин")
+        paper.addRow("", self._on_blank)
+        pick = QHBoxLayout()
+        self._blank = QComboBox()
+        pick.addWidget(self._blank, 1)
+        for side, title in ((tayyor.FRONT, "Олдини юклаш…"),
+                            (tayyor.BACK, "Орқасини юклаш…")):
+            button = QPushButton(title)
+            button.clicked.connect(
+                lambda _c=False, sd=side: self._upload_blank(sd))
+            pick.addWidget(button)
+        drop = QPushButton("Ўчириш")
+        drop.clicked.connect(self._drop_blank)
+        pick.addWidget(drop)
+        holder = QWidget()
+        holder.setLayout(pick)
+        paper.addRow("Бланка:", holder)
+        self._blank_state = QLabel("")
+        self._blank_state.setStyleSheet("color:#8a94a3;")
+        paper.addRow("", self._blank_state)
+        self._blank.currentTextChanged.connect(lambda _t: self._say_blank())
+        root.addWidget(panelled("БЛАНКА (1-варақ олди, 2-варақ орқа)", paper))
 
         # -------------------------------------------------- қилиш
         run_row = QHBoxLayout()
@@ -121,10 +152,40 @@ class TayyorView(QWidget):
 
     # ------------------------------------------------------------ ёрдамчи
     def _show_pictures(self) -> None:
-        for which, label in ((STAMP, self._stamp_state),
-                             (SIGNATURE, self._sign_state)):
-            kept = tayyor.picture_of(which)
-            label.setText("✅ юкланган" if kept else "— юкланмаган")
+        for which, box in self._picked.items():
+            keep = box.currentText()
+            box.blockSignals(True)
+            box.clear()
+            box.addItems(tayyor.picture_names(which))
+            if keep:
+                box.setCurrentText(keep)
+            box.blockSignals(False)
+        keep = self._blank.currentText()
+        self._blank.blockSignals(True)
+        self._blank.clear()
+        self._blank.addItems(tayyor.blank_names())
+        if keep:
+            self._blank.setCurrentText(keep)
+        self._blank.blockSignals(False)
+        self._say_blank()
+
+    def _say_blank(self) -> None:
+        name = self._blank.currentText()
+        if not name:
+            self._blank_state.setText(
+                "Бланка юкланмаган — олди ва орқасини юкланг.")
+            return
+        sides = tayyor.blank_sides(name)
+        said = [("олди" if s == tayyor.FRONT else "орқаси")
+                for s in (tayyor.FRONT, tayyor.BACK) if s in sides]
+        self._blank_state.setText(
+            f"«{name}»: " + (", ".join(said) + " бор" if said
+                             else "ҳали ҳеч нарса юкланмаган"))
+
+    def _ask_name(self, title: str, current: str = "") -> str:
+        name, ok = QInputDialog.getText(self, title, "Номи (фирма):",
+                                        text=current)
+        return name.strip() if ok else ""
 
     def _upload(self, which: str) -> None:
         chosen, _ = QFileDialog.getOpenFileName(
@@ -132,12 +193,58 @@ class TayyorView(QWidget):
             "Расм (*.png *.jpg *.jpeg *.webp)")
         if not chosen:
             return
+        name = self._ask_name(f"{tayyor.WHAT_LABELS[which]} — номи")
+        if not name:
+            return
         try:
-            tayyor.set_picture(which, Path(chosen))
+            tayyor.set_picture(which, Path(chosen), name)
         except OfisError as exc:
             QMessageBox.warning(self, "Xato", exc.message)
             return
         self._show_pictures()
+        self._picked[which].setCurrentText(name)
+
+    def _drop(self, which: str) -> None:
+        name = self._picked[which].currentText()
+        if not name:
+            return
+        if QMessageBox.question(
+                self, "Ўчирилсинми?",
+                f"«{name}» ўчирилсинми?") != QMessageBox.StandardButton.Yes:
+            return
+        tayyor.clear_picture(which, name)
+        self._show_pictures()
+
+    def _upload_blank(self, side: str) -> None:
+        chosen, _ = QFileDialog.getOpenFileName(
+            self, "Бланка", "", "Бланка (*.pdf *.png *.jpg *.jpeg *.webp)")
+        if not chosen:
+            return
+        name = self._ask_name("Бланканинг номи", self._blank.currentText())
+        if not name:
+            return
+        try:
+            tayyor.set_blank_side(name, side, Path(chosen))
+        except OfisError as exc:
+            QMessageBox.warning(self, "Xato", exc.message)
+            return
+        self._show_pictures()
+        self._blank.setCurrentText(name)
+
+    def _drop_blank(self) -> None:
+        name = self._blank.currentText()
+        if not name:
+            return
+        if QMessageBox.question(
+                self, "Ўчирилсинми?",
+                f"«{name}» бланкаси ўчирилсинми?"
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        tayyor.remove_blank(name)
+        self._show_pictures()
+
+    def _names(self) -> dict[str, str]:
+        return {w: box.currentText() for w, box in self._picked.items()}
 
     def _data(self) -> UniversalData:
         return UniversalData(surname=self._surname.text().strip(),
@@ -147,7 +254,9 @@ class TayyorView(QWidget):
     def _wanted(self) -> list[str]:
         """Шу ҳужжатга нима қўйилади."""
         out = [tayyor.FIO] if self._data().fio() else []
-        out += [w for w in (STAMP, SIGNATURE) if tayyor.picture_of(w)]
+        names = self._names()
+        out += [w for w in (STAMP, SIGNATURE)
+                if tayyor.picture_of(w, names.get(w, ""))]
         return [w for w in tayyor.WHAT if w in out]
 
     # ------------------------------------------------------------ ҳужжат
@@ -204,7 +313,7 @@ class TayyorView(QWidget):
             spot = self._spots.get(what)
             x, y = (spot.x, spot.y) if spot else START[what]
             page = spot.page if spot else 1
-            picture = tayyor.picture_of(what)
+            picture = tayyor.picture_of(what, self._names().get(what, ""))
             item = Item(key=what, label=tayyor.WHAT_LABELS[what],
                         sample=SAMPLE[what], x=x, baseline=y,
                         size=style[what].size, colour=style[what].colour,
@@ -268,7 +377,10 @@ class TayyorView(QWidget):
 
         self._progress.start("Ҳужжат тайёрланмоқда…")
         source, out = self._pdf, Path(chosen)
+        blank = (self._blank.currentText()
+                 if self._on_blank.isChecked() else "")
         run_async(tayyor.apply, source, data, spots, out,
+                  names=self._names(), blank=blank,
                   on_success=self._done, on_error=self._failed)
 
     def _done(self, result: tayyor.ReadyResult) -> None:
