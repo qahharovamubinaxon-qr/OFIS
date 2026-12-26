@@ -159,7 +159,13 @@ def picture_of(which: str, name: str = "") -> Path | None:
 
     Биттагина бўлса номини сўраб ўтирмайди: кўп идорада битта печать
     бор, ва ҳар ҳужжатда уни танлаб ўтириш — ортиқча иш.
+
+    Бу — САВОЛ, шунинг учун расм бўлмаган нарса сўралса ҳам хато
+    чиқармайди, «йўқ» деб жавоб беради: ФИО нинг расми бўлмагани
+    кутилган ҳол, носозлик эмас.
     """
+    if which not in PICTURES:
+        return None
     shelf = _shelf(which)
     if name:
         for kind in PICTURE_KINDS:
@@ -182,6 +188,20 @@ def set_picture(which: str, source: Path | str, name: str) -> Path:
     dest = _shelf(which) / f"{_safe(name)}{src.suffix.lower()}"
     shutil.copyfile(src, dest)
     log.info("ТАЙЁР: %s «%s» юкланди", which, dest.stem)
+    return dest
+
+
+def save_drawn(which: str, png: bytes, name: str) -> Path:
+    """Дастурнинг ўзида чизилган имзо — файлсиз, тўғридан-тўғри сақланади.
+
+    Оператор ҳар имзони олдин расмга айлантириб, кейин юклашни
+    сўрамади: сичқонча билан чизади ва ўша ернинг ўзида сақланади.
+    """
+    if not png:
+        raise ValidationError("Имзо чизилмади.")
+    dest = _shelf(which) / f"{_safe(name)}.png"
+    dest.write_bytes(png)
+    log.info("ТАЙЁР: %s «%s» чизиб сақланди", which, dest.stem)
     return dest
 
 

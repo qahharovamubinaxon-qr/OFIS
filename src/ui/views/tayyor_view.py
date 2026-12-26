@@ -92,6 +92,14 @@ class TayyorView(QWidget):
             box = QComboBox()
             self._picked[which] = box
             row.addWidget(box, 1)
+            if which == SIGNATURE:
+                # Имзони ҳар сафар расмга айлантириб юришнинг кераги йўқ:
+                # шу ернинг ўзида сичқонча билан чизилади.
+                draw = QPushButton("✍ Чизиш")
+                draw.setToolTip("Сичқонча билан имзо қўйинг — шу ернинг "
+                                "ўзида сақланади")
+                draw.clicked.connect(self._draw)
+                row.addWidget(draw)
             upload = QPushButton("Юклаш…")
             upload.clicked.connect(lambda _c=False, w=which: self._upload(w))
             row.addWidget(upload)
@@ -204,6 +212,30 @@ class TayyorView(QWidget):
         self._show_pictures()
         self._picked[which].setCurrentText(name)
 
+    def _draw(self) -> None:
+        """Имзони дастурнинг ўзида чизиш."""
+        from src.ui.widgets.signature_pad import SignaturePad
+
+        pad = SignaturePad(self)
+        pad.set_ink(tuple(round(c * 255) for c in tayyor.PEN))
+        if pad.exec() != QDialog.DialogCode.Accepted:
+            return
+        png = pad.signature_png()
+        if not png:
+            QMessageBox.warning(self, "Diqqat", "Имзо чизилмади.")
+            return
+        name = self._ask_name("Имзо — кимники (фирма)",
+                              self._picked[SIGNATURE].currentText())
+        if not name:
+            return
+        try:
+            tayyor.save_drawn(SIGNATURE, png, name)
+        except OfisError as exc:
+            QMessageBox.warning(self, "Xato", exc.message)
+            return
+        self._show_pictures()
+        self._picked[SIGNATURE].setCurrentText(name)
+
     def _drop(self, which: str) -> None:
         name = self._picked[which].currentText()
         if not name:
@@ -313,7 +345,8 @@ class TayyorView(QWidget):
             spot = self._spots.get(what)
             x, y = (spot.x, spot.y) if spot else START[what]
             page = spot.page if spot else 1
-            picture = tayyor.picture_of(what, self._names().get(what, ""))
+            picture = (tayyor.picture_of(what, self._names().get(what, ""))
+                       if what in tayyor.PICTURES else None)
             item = Item(key=what, label=tayyor.WHAT_LABELS[what],
                         sample=SAMPLE[what], x=x, baseline=y,
                         size=style[what].size, colour=style[what].colour,

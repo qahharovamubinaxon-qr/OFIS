@@ -10,6 +10,8 @@ OK returns everything from every page visited or not.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -45,6 +47,12 @@ class MultiPageLayoutEditor(QDialog):
         self._collected: dict[str, list[float]] = {}
         self._page = 0
         self._canvas: _Canvas | None = None
+        # Ҳар матннинг турган жойи ДАРҲОЛ ёзиб қўйилади. Акс ҳолда
+        # очилмаган саҳифанинг матнлари OK босилганда умуман қайтмасди —
+        # масалан печать 2-саҳифада бўлса ва оператор у ерга кирмаса.
+        for group in self._items.values():
+            for item in group:
+                self._collected[item.key] = [item.x, item.baseline, item.size]
 
         outer = QVBoxLayout(self)
         hint = QLabel(
@@ -118,10 +126,11 @@ class MultiPageLayoutEditor(QDialog):
         for item in self._items.get(page, []):
             moved = self._collected.get(item.key)
             if moved:
-                item = Item(key=item.key, label=item.label, sample=item.sample,
-                            x=moved[0], baseline=moved[1], size=moved[2],
-                            colour=item.colour, font_family=item.font_family,
-                            bold=item.bold)
+                # `replace` билан: қўлда қайта ясалганда расм (печать,
+                # имзо) ва бошқа майдонлар тушиб қоларди — саҳифа
+                # алмаштирилиши билан печать йўқолиб кетарди.
+                item = replace(item, x=moved[0], baseline=moved[1],
+                               size=moved[2])
             items.append(item)
         self._canvas = _Canvas(self._pixmaps[page - 1], items, [])
         self._scroll.setWidget(self._canvas)
