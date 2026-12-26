@@ -70,13 +70,36 @@ def test_touch_creates_the_lock_if_it_vanished(appdata) -> None:
 
 
 def test_the_desktop_app_stands_aside_when_the_lock_is_held() -> None:
-    """app.py must consult the lock before starting its own bot."""
+    """app.py must consult the lock before starting its own bot.
+
+    Код дарахт сифатида ўқилади, матн сифатида эмас: илгари бу текширув
+    «`bot_lock.running()` дан кейинги 400 белги ичида `bot.start()` бўлсин»
+    дерди, ва ўша жойга изоҳ ёзилиши билан йиқилди — гарчи код тўғри
+    бўлса ҳам. Энди МАЪНОСИ текширилади: бот фақат қулф БЎШ бўлган
+    тармоқда ишга тушади.
+    """
+    import ast
     import pathlib
 
     import src.app as app_module
 
-    text = pathlib.Path(app_module.__file__).read_text(encoding="utf-8")
-    assert "bot_lock.running()" in text
-    # and only start the in-app bot when it is NOT held
-    start = text.index("bot_lock.running()")
-    assert "bot.start()" in text[start:start + 400]
+    tree = ast.parse(
+        pathlib.Path(app_module.__file__).read_text(encoding="utf-8"))
+
+    def _calls(*nodes) -> set[str]:
+        out: set[str] = set()
+        for node in nodes:
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call):
+                    out.add(ast.unparse(sub.func))
+        return out
+
+    guards = [n for n in ast.walk(tree)
+              if isinstance(n, ast.If) and "bot_lock.running" in _calls(n.test)]
+    assert guards, "app.py қулфни умуман сўрамаяпти"
+
+    guard = guards[0]
+    assert "bot.start" in _calls(*guard.orelse), \
+        "қулф бўш бўлганда бот ишга туширилмаяпти"
+    assert "bot.start" not in _calls(*guard.body), \
+        "қулф БАНД бўлса ҳам иккинчи бот ишга туширилмоқда"

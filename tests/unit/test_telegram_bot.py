@@ -185,7 +185,10 @@ _HOUSEKEEPING = {"nav.dashboard", "nav.companies", "nav.archive", "nav.search",
 #:
 #: * nav.alliance — АЛЬЯНСКОТ 2400 (удостоверение + 2 справка)
 #: * nav.vetdoc   — МЕРКУРИЙ (вет-дўкон справкаси)
-_NOT_ON_THE_PHONE: set[str] = {"nav.alliance", "nav.vetdoc"}
+#: * nav.mrzcheck — МРЗ ТЕКШИРУВ (паспорт/виза МРЗ сини ICAO 9303
+#:   бўйича текшириш). Телефонга энг яраши шу — киритилгани ҳам,
+#:   жавоби ҳам матн, ҳужжат юклаш шарт эмас.
+_NOT_ON_THE_PHONE: set[str] = {"nav.alliance", "nav.vetdoc", "nav.mrzcheck"}
 
 
 def test_every_desktop_section_is_also_on_the_phone() -> None:
