@@ -283,3 +283,15 @@ def test_the_signature_on_the_paper_is_not_the_raw_picture(tmp_path) -> None:
         assert images
         put = doc.extract_image(images[0][0])["image"]
     assert put != tayyor.picture_of(SIGNATURE).read_bytes()
+
+
+def test_the_signature_can_follow_the_name_on_the_line(tmp_path) -> None:
+    """Оператор сўраганича: ФИО тугаган ердан битта пробел кейин."""
+    source = _document(tmp_path, "hujjat.pdf")
+    fio = Spot(1, 0.20, 0.83)
+
+    after = tayyor.after_name(source, fio, "ЗАРИФОВ НОДИР БАХОДИРОВИЧ")
+
+    assert after.page == fio.page
+    assert after.y == pytest.approx(fio.y)
+    assert after.x > fio.x

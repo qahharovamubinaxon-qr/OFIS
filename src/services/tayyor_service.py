@@ -307,6 +307,22 @@ def inked(png: bytes, colour: tuple[float, float, float]) -> bytes:
         return buffer.getvalue()
 
 
+def after_name(pdf: Path | str, fio: Spot, text: str,
+               chosen: dict[str, Style] | None = None) -> Spot:
+    """ФИО ёзиб тугагандан кейинги жой — имзо ўша ерга тушади.
+
+    Оператор айтганича: «ФИО ни ёзиб тугаган жойидан битта пробел
+    ташлаб имзони қўяди». Силжиш ҳақиқий варақ ўлчами ва ҳақиқий шрифт
+    билан ўлчанади, чунки ФИО ҳар ишчида турли узунликда.
+    """
+    style = chosen or styles()
+    with fitz.open(str(pdf)) as doc:
+        page = doc[max(0, min(fio.page, doc.page_count) - 1)].rect
+    placed = signature_after(_field(FIO, fio, style[FIO]), text,
+                             style[SIGNATURE], page)
+    return Spot(fio.page, placed.x, placed.baseline)
+
+
 def apply(pdf: Path | str, data: UniversalData, spots: dict[str, Spot],
           out: Path, *, chosen: dict[str, Style] | None = None) -> ReadyResult:
     """Ҳужжатга печать, ФИО ва имзони қўйиб, янги ПДФ қилиб сақлаш."""

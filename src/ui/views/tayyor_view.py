@@ -247,6 +247,12 @@ class TayyorView(QWidget):
             QMessageBox.warning(self, "Diqqat", "Аввал ПДФ ҳужжатни юкланг.")
             return
         spots = {w: s for w, s in self._spots.items() if w in self._wanted()}
+        # «Имзо ФИО дан кейин турсин» — имзонинг ўз жойи ўрнига ФИО
+        # тугаган ердан ҳисобланади, ҳар ишчида қайтадан.
+        if (self._after.isChecked() and tayyor.FIO in spots
+                and SIGNATURE in self._wanted()):
+            spots[SIGNATURE] = tayyor.after_name(
+                self._pdf, spots[tayyor.FIO], self._data().fio())
         if not spots:
             QMessageBox.warning(
                 self, "Diqqat",
