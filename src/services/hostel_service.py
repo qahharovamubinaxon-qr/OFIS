@@ -107,6 +107,128 @@ def _with_stay_from(mapping: FieldMapping,
     return mapping.model_copy(update={"fields": fields})
 
 
+#: Written beside a blank the operator handed in ready. OFIS prints only the
+#: worker and the dates on such a blank — the address is already part of the
+#: picture, and re-printing it would double the text.
+UPLOADED = "uploaded"
+
+#: Where the address used to be printed, before the blank's cells were
+#: measured (ОФИС 1.5.0 ва ундан олдин). Район, шаҳар ва комната тушиб
+#: қолган эди; шу чизиқларда матн бўлса — бланка эски, қайта босилади.
+SUPERSEDED_BASELINES = (233.0, 256.2, 324.6)
+
+#: How near a baseline counts as «on it» (the glyphs are 10 pt).
+_BASELINE_TOLERANCE = 1.5
+
+
+def address_map_version() -> str:
+    """The address-builder geometry's version, read from the map itself."""
+    import json
+
+    try:
+        data = json.loads(
+            (_hostel_dir() / "address_mapping.v1.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return "0"
+    return str(data.get("mapping_version", "1"))
+
+
+def _stamp_file(template: Path) -> Path:
+    """Beside ``template.pdf``, a one-line note saying what printed it."""
+    return template.with_suffix(".map")
+
+
+def write_stamp(template: Path, value: str) -> None:
+    """Record what printed this blank. A failure here is not worth a crash:
+    the picture checks below still tell the two kinds of blank apart."""
+    try:
+        _stamp_file(template).write_text(value, encoding="utf-8")
+    except OSError as exc:
+        log.warning("Бланка белгиси ёзилмади: %s (%s)", template.name, exc)
+
+
+def read_stamp(template: Path) -> str | None:
+    try:
+        text = _stamp_file(template).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return text or None
+
+
+def _page_pictures(doc) -> list[str]:
+    """A fingerprint of every picture in a PDF, page by page."""
+    import hashlib
+
+    out: list[str] = []
+    for page in doc:
+        for image in page.get_images(full=True):
+            try:
+                raw = doc.extract_image(image[0])["image"]
+            except (RuntimeError, ValueError, KeyError):
+                continue
+            out.append(hashlib.sha256(raw).hexdigest())
+    return out
+
+
+def printed_by_ofis(template: Path) -> bool:
+    """Did OFIS print this blank onto the bundled form?
+
+    The bundled blank is a scan and carries NO text of its own, so text on
+    the bundled picture can only be ours. A blank the operator uploaded is a
+    different file — a different picture — and is never touched.
+    """
+    import pymupdf
+
+    blank = _blank()
+    if not template.exists() or not blank.exists():
+        return False
+    try:
+        with pymupdf.open(blank) as original, pymupdf.open(template) as doc:
+            return (
+                _page_pictures(doc) == _page_pictures(original)
+                and any(page.get_text().strip() for page in doc)
+            )
+    except (RuntimeError, ValueError) as exc:
+        log.warning("Бланкани ўқиб бўлмади: %s (%s)", template.name, exc)
+        return False
+
+
+def _text_sits_on(template: Path, baselines: tuple[float, ...]) -> bool:
+    """Is anything printed on one of these lines?"""
+    import pymupdf
+
+    try:
+        with pymupdf.open(template) as doc:
+            for page in doc:
+                for block in page.get_text("dict").get("blocks", []):
+                    for line in block.get("lines", []):
+                        for span in line.get("spans", []):
+                            y = span.get("origin", (0.0, 0.0))[1]
+                            if any(abs(y - b) <= _BASELINE_TOLERANCE
+                                   for b in baselines):
+                                return True
+    except (RuntimeError, ValueError):
+        return False
+    return False
+
+
+def needs_reprint(template: Path) -> bool:
+    """Was this blank printed by an older, crooked geometry?
+
+    Only blanks OFIS printed itself are ever re-printed; one the operator
+    uploaded ready is left exactly as it is, whatever it carries.
+    """
+    stamp = read_stamp(template)
+    if stamp == UPLOADED:
+        return False
+    if not printed_by_ofis(template):
+        return False
+    if stamp is None:  # printed before OFIS stamped its blanks
+        return _text_sits_on(template, SUPERSEDED_BASELINES)
+    return stamp != address_map_version()
+
+
 class HostelTemplateBuilder:
     """Print a hostel's fixed data (address + host + org + ИНН) onto the blank."""
 
@@ -132,6 +254,7 @@ class HostelTemplateBuilder:
         }
         out.parent.mkdir(parents=True, exist_ok=True)
         fill(_blank(), mapping, values, out)
+        write_stamp(out, address_map_version())
         log.info("Built hostel template for %s", address.label)
         return out
 

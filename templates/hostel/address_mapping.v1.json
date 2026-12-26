@@ -1,7 +1,7 @@
 {
  "template": "hostel_blank/blank.pdf",
  "template_version": "1",
- "mapping_version": "1",
+ "mapping_version": "2",
  "page_size": [
   595.28,
   841.89
@@ -25,7 +25,7 @@
    "type": "grid",
    "page": 1,
    "x0": 60.7,
-   "y": 233.0,
+   "y": 222.1,
    "pitch": 16.08,
    "max_cells": 30,
    "font": "OfisSerif",
@@ -38,7 +38,7 @@
    "type": "grid",
    "page": 1,
    "x0": 60.7,
-   "y": 256.2,
+   "y": 245.6,
    "pitch": 16.08,
    "max_cells": 30,
    "font": "OfisSerif",
@@ -97,7 +97,7 @@
    "type": "text",
    "page": 1,
    "x": 74.0,
-   "y": 324.6,
+   "y": 315.2,
    "font": "OfisSerif",
    "size": 10.0,
    "align": "left",

@@ -31,7 +31,15 @@ class HostelController:
         self._hostel = hostel
 
     def addresses(self) -> list[RegistrationAddress]:
-        return self._addresses.list(kind="hostel")
+        """Хостел манзиллари.
+
+        Эски нусха манзилни катакдан пастга босиб қўйган бланкалар шу ерда
+        бир марта қайта босилади; оператор тайёр ҳолда юклаган бланкаларга
+        қўл теккизилмайди.
+        """
+        return self._addresses.reprint_outdated(
+            self._addresses.list(kind="hostel")
+        )
 
     def add_address(
         self, address: RegistrationAddress, template_source: Path | None
@@ -44,6 +52,10 @@ class HostelController:
     ) -> RegistrationAddress:
         """Сақланган хостелни ўзгартириш — бланкаси билан бирга."""
         return self._addresses.update(address_id, changes, template_source)
+
+    def blank_is_reprinted(self, address: RegistrationAddress) -> bool:
+        """Бу хостелни сақлаганда бланкаси ҳам янгиланадими?"""
+        return self._addresses.reprints_blank(address)
 
     def archive_address(self, address_id: UUID) -> None:
         self._addresses.archive(address_id)

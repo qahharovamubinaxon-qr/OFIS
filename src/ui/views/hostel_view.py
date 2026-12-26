@@ -521,8 +521,6 @@ class HostelView(QWidget):
         бланка қайта босилади. Тайёр PDF юкланган хостелда буни қилиб
         бўлмайди — ўшанда шундай дейилади.
         """
-        from src.services.registration_address_service import can_reprint
-
         address = self._selected()
         if address is None:
             QMessageBox.warning(self, "Diqqat", "Avval xostelni tanlang.")
@@ -540,7 +538,7 @@ class HostelView(QWidget):
             QMessageBox.warning(self, "Xato", str(exc))
             return
         self.refresh()
-        if dialog.template() is None and not can_reprint(changed):
+        if dialog.template() is None and not self._c.blank_is_reprinted(changed):
             QMessageBox.information(
                 self, "Saqlandi",
                 "Ўзгаришлар сақланди. Лекин бу хостелнинг бланкаси тайёр PDF "

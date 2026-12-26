@@ -85,7 +85,7 @@ class RegistrationAddressService:
         if template_source is not None:
             updated = updated.model_copy(
                 update={"template_path": self._import_template(updated, template_source)})
-        elif can_reprint(updated):
+        elif can_reprint(updated) and self._ours_to_reprint(updated):
             updated = self._rebuild_template(updated)
 
         self._repo.upsert(updated)
@@ -111,9 +111,14 @@ class RegistrationAddressService:
             )
         address = address.model_copy(update={"kind": "hostel"})
         if template_source is not None:
+            from src.services.hostel_service import UPLOADED, write_stamp
+
             dest = self._hostel_dest(address)
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(template_source, dest)
+            # «Буни оператор тайёр ҳолда берган»: манзили расмнинг ўзида,
+            # шунинг учун ОФИС унга фақат ишчи ва саналарни босади.
+            write_stamp(dest, UPLOADED)
             address = address.model_copy(update={"template_path": dest})
         else:
             from src.services.hostel_service import HostelTemplateBuilder
@@ -226,6 +231,77 @@ class RegistrationAddressService:
         log.info("Registration address restored: %s", address.label)
         return address
 
+    def reprints_blank(self, address: RegistrationAddress) -> bool:
+        """Бу манзилни сақлаганда бланка қайта босиладими?
+
+        Оператор нимани кутишини билиши керак: тайёр юкланган бланкада
+        манзил расмнинг ичида туради ва ўзгармайди.
+        """
+        return can_reprint(address) and self._ours_to_reprint(address)
+
+    def _ours_to_reprint(self, address: RegistrationAddress) -> bool:
+        """Is this blank one OFIS printed, or one the operator handed in?
+
+        Only our own is ever printed again. A hostel blank the operator
+        uploaded already carries its address in the picture: printing over
+        it would put a second address on a filed form.
+        """
+        from src.services.hostel_service import (UPLOADED, printed_by_ofis,
+                                                 read_stamp)
+
+        stamp = read_stamp(address.template_path)
+        if stamp == UPLOADED:
+            return False
+        if stamp is not None or address.kind != "hostel":
+            return True
+        # Белгисиз эски хостел бланкаси: расмнинг ўзи айтиб беради —
+        # бириктирилган бўш бланка матнсиз, шунинг учун ундаги ҳар қандай
+        # матн ОФИС босгани.
+        return printed_by_ofis(address.template_path)
+
+    def reprint_outdated(
+        self, addresses: list[RegistrationAddress]
+    ) -> list[RegistrationAddress]:
+        """Print again the hostel blanks an older OFIS printed crooked.
+
+        Until the blank's cells were measured, район, шаҳар ва комната landed
+        below their boxes. The fix is in the map, so every blank OFIS printed
+        itself is re-printed once, here, instead of the operator having to
+        re-save each hostel by hand. A blank handed in ready is never touched.
+        """
+        from src.services.hostel_service import (UPLOADED, needs_reprint,
+                                                 printed_by_ofis, read_stamp,
+                                                 write_stamp)
+
+        out: list[RegistrationAddress] = []
+        for address in addresses:
+            if address.kind != "hostel":
+                out.append(address)
+                continue
+            # Белгисиз бланкани расмидан таниб, бир марта белгилаб қўямиз:
+            # кейинги сафар уни очиб ўтиришнинг кераги қолмайди.
+            if (read_stamp(address.template_path) is None
+                    and not printed_by_ofis(address.template_path)):
+                write_stamp(address.template_path, UPLOADED)
+                out.append(address)
+                continue
+            if not (can_reprint(address) and self._ours_to_reprint(address)
+                    and needs_reprint(address.template_path)):
+                out.append(address)
+                continue
+            try:
+                fixed = self._rebuild_template(address)
+            except (OSError, RuntimeError, ValueError, ValidationError) as exc:
+                log.warning("Хостел бланкасини қайта босиб бўлмади: %s (%s)",
+                            address.label, exc)
+                out.append(address)
+                continue
+            self._repo.upsert(fixed)
+            log.info("Хостел бланкаси тузатилди (манзил катакка тушмаган эди): %s",
+                     address.label)
+            out.append(fixed)
+        return out
+
     def _rebuild_template(self, address: RegistrationAddress) -> RegistrationAddress:
         """Re-print the blank for an address whose template file went missing."""
         if address.kind == "hostel":
@@ -288,8 +364,20 @@ class RegistrationAddressService:
         return address
 
     def _import_template(self, address: RegistrationAddress, source: Path) -> Path:
-        dest_dir = paths.user_templates_dir() / f"registration_{address.internal_code.lower()}"
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        dest = dest_dir / "template.pdf"
+        """Take in a ready-made blank. A hostel's lives in its own folder —
+        putting it under ``registration_*`` would leave the hostel pointing
+        at a file its own section never looks for."""
+        if address.kind == "hostel":
+            dest = self._hostel_dest(address)
+        else:
+            dest_dir = (paths.user_templates_dir()
+                        / f"registration_{address.internal_code.lower()}")
+            dest = dest_dir / "template.pdf"
+        dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)
+        from src.services.hostel_service import UPLOADED, write_stamp
+
+        # Белги ҳар бўлимда қолдирилади: кейинроқ ҳеч ким бу бланканинг
+        # устига иккинчи манзил босмаслиги учун.
+        write_stamp(dest, UPLOADED)
         return dest

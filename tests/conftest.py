@@ -1,0 +1,31 @@
+"""Тестлар операторнинг ҲАҚИҚИЙ маълумотларига асло тегмасин.
+
+``paths.data_dir()`` Windows'да ``LOCALAPPDATA`` ни ўқийди, Linux'да эса
+``XDG_DATA_HOME`` ни. Тестлар фақат иккинчисини ўрнатарди — шунинг учун
+Windows'да улар ҳақиқий ``%LOCALAPPDATA%\\OFIS`` га, яъни операторнинг
+базаси, бланкалари ва архиви турган жойга ёзиб юборган: хостеллар
+рўйхатида «ХОСТЕЛ ЛУЖСКАЯ 10», «ХОСТЕЛ НЕВСКИЙ 5» каби тест манзиллари
+пайдо бўлган, иккинчи марта ишга туширилганда эса тестлар «Internal code
+already exists» деб йиқилган.
+
+Шу ердаги фикстура ҳар бир тест учун иккала муҳит ўзгарувчисини ҳам
+вақтинчалик папкага буради. Бу бутун тест тўпламига тегишли, шунинг учун
+``tests/`` нинг илдизида туради.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from src.config import paths
+
+
+@pytest.fixture(autouse=True)
+def _never_the_real_data_dir(monkeypatch, tmp_path_factory):
+    """Ҳар тест ўз вақтинчалик `data_dir()` си билан ишлайди."""
+    sandbox = tmp_path_factory.mktemp("ofis-data")
+    monkeypatch.setenv("LOCALAPPDATA", str(sandbox))
+    monkeypatch.setenv("XDG_DATA_HOME", str(sandbox))
+    paths.data_dir.cache_clear()
+    yield
+    paths.data_dir.cache_clear()

@@ -188,7 +188,9 @@ def test_start_date_defaults_to_today(container) -> None:
         _passport(), None, saved, registration_expiry=date(2026, 10, 25)
     )
     today = date.today()
-    text = fitz.open(result.pdf_path)[1].get_text()
+    # PyMuPDF кенг оралиқни узилмас пробел (\xa0) қилиб ўқийди — қоғозда
+    # эса оддий пробел турибди, шунинг учун таққослашдан олдин текисланади.
+    text = fitz.open(result.pdf_path)[1].get_text().replace("\xa0", " ")
     assert f"{today.day:02d}.{today.month:02d}.{today.year} 00:00" in text
 
 
