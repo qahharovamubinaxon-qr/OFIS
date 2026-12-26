@@ -64,6 +64,14 @@ PICTURES = (STAMP, SIGNATURE)
 ANCHORS_FILE = "anchors.json"
 STYLE_FILE = "style.json"
 
+#: Оператор танлаган сиёҳ ранги: #160896 — қуюқ кўк, ҳақиқий ручка каби.
+PEN = (0x16 / 255, 0x08 / 255, 0x96 / 255)
+
+#: ФИО чизиқ устига қўл билан ёзилгандек кўринсин деб, оператор қўл
+#: ёзуви шрифтини танлади. Компютерда ўрнатилмаган бўлса, чизувчи ўзи
+#: оддий шрифтга ўтади — ҳужжат барибир чиқади.
+PEN_FONT = "Eskal Font4You"
+
 #: Бошланғич ўлчамлар — варақ БЎЙИНИНГ улуши (рендерер шундай ўқийди:
 #: `size * page.height`). А4 да 0.0130 ≈ 11 pt матн, 0.134 ≈ 4 см печать,
 #: 0.068 ≈ 2 см имзо. Улуш бўлгани учун Letter да ҳам шу нисбатда чиқади.
@@ -208,6 +216,16 @@ def suggest(pdf: Path | str) -> dict[str, Spot | None]:
 
 
 # ------------------------------------------------------------- услуб
+#: Ҳеч нарса танланмаганда нима бўлади. Оператор айтганича: ФИО ва имзо
+#: қуюқ кўк сиёҳда, ФИО қўл ёзуви шрифтида. Печать — ўз расми қандай
+#: бўлса шундай, унга ранг берилмайди.
+DEFAULT_STYLE = {
+    STAMP: Style(size=DEFAULT_SIZE[STAMP]),
+    FIO: Style(size=DEFAULT_SIZE[FIO], colour=PEN, font=PEN_FONT),
+    SIGNATURE: Style(size=DEFAULT_SIZE[SIGNATURE], colour=PEN),
+}
+
+
 def styles() -> dict[str, Style]:
     store = home() / STYLE_FILE
     raw: dict = {}
@@ -217,7 +235,8 @@ def styles() -> dict[str, Style]:
             raw = loaded if isinstance(loaded, dict) else {}
         except (OSError, ValueError):
             log.warning("ТАЙЁР: услуб ўқилмади — бошланғичи олинади")
-    return {what: Style.from_dict(raw.get(what) or {}, DEFAULT_SIZE[what])
+    return {what: (Style.from_dict(raw[what])
+                   if isinstance(raw.get(what), dict) else DEFAULT_STYLE[what])
             for what in WHAT}
 
 
@@ -252,6 +271,42 @@ def signature_after(fio: Field, text: str, style: Style,
                    x=fio.x + written / page.width, colour=style.colour)
 
 
+def inked(png: bytes, colour: tuple[float, float, float]) -> bytes:
+    """Имзо расмини танланган сиёҳ рангига бўяш.
+
+    Иккита иш бир йўла бажарилади. Биринчиси — оператор танлаган ранг
+    ҳақиқатан ишласин: имзо РАСМ бўлгани учун, бўялмаса, созламадаги
+    ранг ҳеч нарсага таъсир қилмасди — яъни ёлғон созлама бўларди.
+    Иккинчиси — сканер қилинган имзонинг ОҚ фони шаффоф бўлади: акс
+    ҳолда оқ тўртбурчак ҳужжатдаги чизиқни ёпиб қўяди.
+
+    Қораликнинг ўзи шаффофликка айлантирилади, шунинг учун ручканинг
+    ингичка жойлари ҳам йўқолмайди.
+    """
+    from io import BytesIO
+
+    from PIL import Image
+
+    with Image.open(BytesIO(png)) as source:
+        grey = source.convert("LA" if source.mode in ("LA", "L") else "RGBA")
+        if grey.mode != "RGBA":
+            grey = grey.convert("RGBA")
+        # Байт сатри билан ишланади: `getdata()` Pillow 14 да олиб
+        # ташланади, `tobytes()` эса ҳар нусхада бор ва тезроқ.
+        raw = grey.tobytes()
+        red, green, blue = (round(c * 255) for c in colour)
+        made = bytearray(len(raw))
+        for i in range(0, len(raw), 4):
+            alpha = raw[i + 3]
+            dark = (raw[i] + raw[i + 1] + raw[i + 2]) // 3
+            made[i:i + 4] = bytes((red, green, blue,
+                                   0 if alpha == 0 else 255 - dark))
+        out = Image.frombytes("RGBA", grey.size, bytes(made))
+        buffer = BytesIO()
+        out.save(buffer, format="PNG")
+        return buffer.getvalue()
+
+
 def apply(pdf: Path | str, data: UniversalData, spots: dict[str, Spot],
           out: Path, *, chosen: dict[str, Style] | None = None) -> ReadyResult:
     """Ҳужжатга печать, ФИО ва имзони қўйиб, янги ПДФ қилиб сақлаш."""
@@ -271,7 +326,10 @@ def apply(pdf: Path | str, data: UniversalData, spots: dict[str, Spot],
         if kept is None:
             raise ValidationError(
                 f"{WHAT_LABELS[which]} юкланмаган — аввал расмини юкланг.")
-        setattr(data, f"{which}_png", kept.read_bytes())
+        png = kept.read_bytes()
+        if which == SIGNATURE:
+            png = inked(png, style[SIGNATURE].colour)
+        setattr(data, f"{which}_png", png)
 
     fields = [_field(what, spot, style[what]) for what, spot in placed.items()]
     out.parent.mkdir(parents=True, exist_ok=True)

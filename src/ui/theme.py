@@ -64,6 +64,7 @@ PAPER: dict[str, str] = {
     "nav.uzbspravka": "sage",      # ўзбек давлат портали — яшил муҳр
     "nav.kukpatent": "sage",       # картанинг ўзи яшил-кўк
     "nav.universal": "brass",      # ҳар хил бланка — нейтрал
+    "nav.tayyor": "violet",        # тайёр ҳужжатга муҳр ва имзо
 }
 
 #: The machine's own voice. Everything the PROGRAM says about itself — the

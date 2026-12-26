@@ -227,3 +227,59 @@ def test_the_default_sizes_are_shares_of_the_page_not_points() -> None:
     варақдан юз баравар катта бўлиб кетарди."""
     for what, size in tayyor.DEFAULT_SIZE.items():
         assert 0.0 < size < 0.5, what
+
+
+# --------------------------------------------- оператор танлаган сиёҳ
+def test_the_pen_colour_the_office_chose_is_the_default() -> None:
+    """ФИО ва имзо қуюқ кўк (#160896) — оператор шуни айтди."""
+    chosen = tayyor.styles()
+
+    assert chosen[tayyor.FIO].colour == tayyor.PEN
+    assert chosen[SIGNATURE].colour == tayyor.PEN
+    assert "#%02X%02X%02X" % tuple(
+        round(c * 255) for c in tayyor.PEN) == "#160896"
+
+
+def test_the_name_is_written_in_the_handwriting_face() -> None:
+    assert tayyor.styles()[tayyor.FIO].font == "Eskal Font4You"
+
+
+def test_the_stamp_keeps_its_own_colours() -> None:
+    """Печать расми қандай бўлса шундай босилади — унга ранг берилмайди."""
+    assert tayyor.styles()[STAMP].colour == (0.0, 0.0, 0.0)
+
+
+def test_a_black_signature_becomes_the_chosen_ink(tmp_path) -> None:
+    from io import BytesIO
+
+    from PIL import Image
+
+    sheet = Image.new("RGB", (40, 20), (255, 255, 255))   # оқ фон
+    for x in range(5, 35):
+        sheet.putpixel((x, 10), (0, 0, 0))                # қора чизиқ
+    raw = BytesIO()
+    sheet.save(raw, format="PNG")
+
+    out = tayyor.inked(raw.getvalue(), tayyor.PEN)
+
+    with Image.open(BytesIO(out)) as made:
+        assert made.mode == "RGBA"
+        assert made.getpixel((0, 0))[3] == 0, "оқ фон шаффоф бўлмади"
+        r, g, b, alpha = made.getpixel((20, 10))
+        assert (r, g, b) == tuple(round(c * 255) for c in tayyor.PEN)
+        assert alpha > 200, "сиёҳ йўқолиб қолди"
+
+
+def test_the_signature_on_the_paper_is_not_the_raw_picture(tmp_path) -> None:
+    """Бўяш ҳақиқатан қўлланади — созлама ёлғон бўлиб қолмасин."""
+    source = _document(tmp_path, "hujjat.pdf")
+    tayyor.set_picture(SIGNATURE, _png(tmp_path, "imzo.png", (0, 0, 0)))
+    out = tmp_path / "tayyor.pdf"
+
+    tayyor.apply(source, _data(), {SIGNATURE: Spot(1, 0.4, 0.8)}, out)
+
+    with fitz.open(out) as doc:
+        images = doc[0].get_images()
+        assert images
+        put = doc.extract_image(images[0][0])["image"]
+    assert put != tayyor.picture_of(SIGNATURE).read_bytes()

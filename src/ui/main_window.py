@@ -68,6 +68,8 @@ _NAV = [
      "Ишчи картаси — олди ва орқаси → PDF", "🟢"),
     (None, "nav.universal", "УНИВЕРСАЛ ИШЛАР",
      "Ўз бланкангиз — матнларни ўзингиз қўясиз", "🧩"),
+    (None, "nav.tayyor", "ТАЙЁР",
+     "Тайёр ҳужжатга печать, ФИО ва имзо — жойини ўзи топади", "🖋"),
     (None, "nav.trud", "Трудовой-Уведомления", "Договор + Уведомление → 2 PDF", "📑"),
     (None, "nav.dms", "ДМС", "Полис «ДМС-Трудовой» → PDF", "🏥"),
     (None, "nav.strahovka", "СТРАХОВКА МАШИНАГА",
@@ -291,6 +293,10 @@ class MainWindow(QMainWindow):
                 self._container.resolve(OcrService),
                 UniversalService(),
             ))
+        if key == "nav.tayyor":
+            from src.ui.views.tayyor_view import TayyorView
+
+            return TayyorView()
         if key == "nav.chek":
             from src.controllers.chek_controller import ChekController
             from src.ui.views.chek_view import ChekView

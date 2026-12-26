@@ -187,7 +187,11 @@ _HOUSEKEEPING = {"nav.dashboard", "nav.companies", "nav.archive", "nav.search",
 #: * nav.mrzcheck — МРЗ ТЕКШИРУВ (паспорт/виза МРЗ сини ICAO 9303
 #:   бўйича текшириш). Телефонга энг яраши шу — киритилгани ҳам,
 #:   жавоби ҳам матн, ҳужжат юклаш шарт эмас.
-_NOT_ON_THE_PHONE: set[str] = {"nav.alliance", "nav.vetdoc", "nav.mrzcheck"}
+#: * nav.tayyor  — ТАЙЁР (тайёр ҳужжатга печать, ФИО ва имзо). Жойлар
+#:   бир марта кўрсатилгач эсда қолади, шунинг учун телефондан ҳам
+#:   ишлатса бўларди: ПДФ ва ФИО юборилади, тайёр ҳужжат қайтади.
+_NOT_ON_THE_PHONE: set[str] = {"nav.alliance", "nav.vetdoc", "nav.mrzcheck",
+                               "nav.tayyor"}
 
 
 def test_every_desktop_section_is_also_on_the_phone() -> None:
