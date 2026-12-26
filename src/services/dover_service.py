@@ -118,6 +118,16 @@ class DoverResult:
 #: бўш жой — актдаги тешик, нотариус уни қайтаради.
 _HOLE = re.compile(r"_{3,}")
 
+#: Бўш жойнинг сўз билан айтилгани: «зарегистрирован: не указан». Бу ҳам
+#: тешик — оператор «берилмаган нарсани умуман ёзмасин» деди.
+_EMPTY_WORDS = r"не\s+указан\w*|не\s+имеетс\w+|отсутству\w+|нет\s+данных"
+
+#: Бўлак даражасида: бўлак АЙНАН шу сўз билан тугаса, у тешик.
+_SAID_EMPTY = re.compile(rf":\s*(?:{_EMPTY_WORDS})\s*[.;]?\s*$", re.I)
+
+#: Қатор даражасида фақат «қараб чиқишга арзийдими» — боғланмаган.
+_MAYBE_EMPTY = re.compile(_EMPTY_WORDS, re.I)
+
 #: Имзо қатори — ҳақиқий бўш жой, одам ўша ерга қўл қўяди. Тегилмайди.
 _REAL_BLANKS = ("подпись", "подписал", "подписано")
 
@@ -131,6 +141,10 @@ def without_empty_clauses(text: str) -> str:
     Кўрсатмада бу ман қилинди, бу эса кафолат: кўрсатма унутилса ҳам
     бундай бўлак ҳужжатга тушмайди.
 
+    Бўш жой сўз билан айтилган бўлса ҳам («зарегистрирован: не указан»)
+    ўша бўлак ташланади: оператор «берилмаган нарсани умуман ёзмасин»
+    деди, «йўқ» деб ёзиш ҳам ёзишдир.
+
     Имзо қатори тегилмайди — у ҳақиқий бўш жой.
     """
     out: list[str] = []
@@ -138,10 +152,11 @@ def without_empty_clauses(text: str) -> str:
         if line.strip().lower().startswith(_REAL_BLANKS):
             out.append(line)
             continue
-        if not _HOLE.search(line):
+        if not (_HOLE.search(line) or _MAYBE_EMPTY.search(line)):
             out.append(line)
             continue
-        kept = [c for c in line.split(",") if not _HOLE.search(c)]
+        kept = [c for c in line.split(",")
+                if not (_HOLE.search(c) or _SAID_EMPTY.search(c))]
         cleaned = ", ".join(c.strip() for c in kept if c.strip())
         if not cleaned:
             continue

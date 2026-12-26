@@ -121,3 +121,22 @@ def test_the_number_is_never_spaced_away_from_its_full_stop() -> None:
     out = without_empty_clauses("Паспорт 12345, код подразделения ___ .")
 
     assert out == "Паспорт 12345."
+
+
+def test_a_hole_said_in_words_goes_too() -> None:
+    """«зарегистрирован: не указан» ҳам ёзувдир — у ҳам ташланади."""
+    line = ("Я, гражданин Тошматов Жасур, паспорт 900112233, "
+            "зарегистрирован по адресу: не указан, выдан ОВД города Навои.")
+
+    out = without_empty_clauses(line)
+
+    assert "зарегистрирован" not in out
+    assert "выдан ОВД города Навои." in out
+
+
+def test_the_code_said_to_be_absent_goes_too() -> None:
+    out = without_empty_clauses(
+        "Паспорт 900112233, код подразделения: отсутствует.")
+
+    assert "подразделения" not in out
+    assert out == "Паспорт 900112233."
