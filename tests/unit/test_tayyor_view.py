@@ -169,3 +169,29 @@ def test_a_page_never_opened_still_gives_its_places() -> None:
 
     assert set(places) == {"fio", "stamp"}
     assert places["stamp"][0] == pytest.approx(0.6)
+
+
+def test_a_picture_is_shown_where_it_will_be_printed() -> None:
+    """Муҳаррир кўрсатган жой — қоғозга тушадиган жой бўлсин.
+
+    Илгари муҳаррир печатни белги чизиғининг УСТИГА кўрсатар, чизувчи
+    эса ОСТИГА қўярди: оператор жойига қўйган печать қоғозда ўз бўйича
+    пастга тушиб кетарди.
+    """
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtWidgets import QApplication
+
+    from src.ui.widgets.layout_editor import Item, _Canvas
+
+    QApplication.instance() or QApplication([])
+    page = QPixmap(400, 800)
+    page.fill()
+    stamp = Item(key="stamp", label="Печать", sample="ПЕЧАТЬ", x=0.25,
+                 baseline=0.50, size=0.10, image=_page_png((255, 0, 0)))
+    canvas = _Canvas(page, [stamp], [])
+
+    shown = canvas._rect_of(stamp)
+
+    # чизувчи: top = baseline * бўйи, пасти = top + size * бўйи
+    assert shown.top() == pytest.approx(0.50 * 800, abs=1)
+    assert shown.height() == pytest.approx(0.10 * 800, abs=1)

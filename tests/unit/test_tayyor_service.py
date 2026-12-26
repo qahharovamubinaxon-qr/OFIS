@@ -451,3 +451,80 @@ def test_a_white_background_becomes_see_through(tmp_path) -> None:
     with Image.open(BytesIO(out)) as made:
         assert made.getpixel((0, 0))[3] == 0, "оқ фон шаффоф бўлмади"
         assert made.getpixel((10, 10))[3] == 255, "ёзув йўқолди"
+
+
+# ------------------------------------- ҳужжатни бланка ичига жойлаш
+def test_the_document_can_be_made_smaller_inside_the_blank(tmp_path) -> None:
+    """Бланкада юқорида идора номи бор — ҳужжат ўртага сиғиши керак."""
+    tayyor.set_blank_side("БЛАНКА", tayyor.FRONT,
+                          _png(tmp_path, "old.png", (255, 0, 0)))
+    source = _document(tmp_path, "hujjat.pdf")
+    out = tmp_path / "blankada.pdf"
+
+    tayyor.on_blank(source, "БЛАНКА", out, where=(0.1, 0.2, 0.6))
+
+    with fitz.open(out) as doc:
+        page = doc[0]
+        # юқориги чекка — фақат бланка кўриниб турибди
+        assert page.get_pixmap(dpi=50).pixel(5, 5)[0] > 200
+        # ҳужжатнинг ёзуви варақнинг ўртасида қолган
+        words = page.get_text("words")
+        height = page.rect.height
+    assert words, "ҳужжат умуман тушмади"
+    assert min(w[1] for w in words) / height > 0.2, "ҳужжат юқорига чиқди"
+
+
+def test_without_a_placing_the_document_fills_the_sheet(tmp_path) -> None:
+    """Айтилмаса — аввалгидек бутун варақ."""
+    tayyor.set_blank_side("БЛАНКА", tayyor.FRONT, _png(tmp_path, "old.png"))
+    source = _document(tmp_path, "hujjat.pdf")
+    out = tmp_path / "blankada.pdf"
+
+    tayyor.on_blank(source, "БЛАНКА", out)
+
+    with fitz.open(out) as doc:
+        words = doc[0].get_text("words")
+        top = min(w[1] for w in words) / doc[0].rect.height
+        assert words
+    assert top < 0.9
+
+
+def test_where_the_document_sat_is_remembered(tmp_path) -> None:
+    assert tayyor.doc_place("БЛАНКА") == tayyor.WHOLE_PAGE
+
+    tayyor.save_doc_place("БЛАНКА", (0.1, 0.25, 0.5))
+
+    assert tayyor.doc_place("БЛАНКА") == (0.1, 0.25, 0.5)
+
+
+def test_each_blank_remembers_its_own_placing(tmp_path) -> None:
+    tayyor.save_doc_place("БИРИНЧИ", (0.1, 0.2, 0.5))
+    tayyor.save_doc_place("ИККИНЧИ", (0.0, 0.0, 1.0))
+
+    assert tayyor.doc_place("БИРИНЧИ") == (0.1, 0.2, 0.5)
+    assert tayyor.doc_place("ИККИНЧИ") == (0.0, 0.0, 1.0)
+
+
+def test_the_pages_to_arrange_on_come_from_the_blank(tmp_path) -> None:
+    """Иккита варақ — биринчиси олди, иккинчиси орқаси."""
+    tayyor.set_blank_side("БЛАНКА", tayyor.FRONT,
+                          _png(tmp_path, "old.png", (255, 0, 0)))
+    tayyor.set_blank_side("БЛАНКА", tayyor.BACK,
+                          _png(tmp_path, "orqa.png", (0, 0, 255)))
+
+    sheets = tayyor.blank_pages("БЛАНКА", 2)
+
+    assert len(sheets) == 2
+    assert sheets[0] != sheets[1]
+
+
+def test_the_document_can_be_shown_before_it_is_saved(tmp_path) -> None:
+    """Жойлаш ойнаси ҳужжатни сақланмасдан туриб кўрсатади."""
+    source = _document(tmp_path, "hujjat.pdf")
+
+    stamped = tayyor.stamp_only(source, _data(),
+                                {tayyor.FIO: Spot(1, 0.2, 0.8)})
+    sheets = tayyor.stamped_pages(stamped)
+
+    assert stamped.startswith(b"%PDF")
+    assert len(sheets) == 1 and sheets[0].startswith(b"\x89PNG")

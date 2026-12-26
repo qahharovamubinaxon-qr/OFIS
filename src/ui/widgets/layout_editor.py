@@ -164,7 +164,12 @@ class _Canvas(QWidget):
         if picture is not None and picture.height():
             height = max(6, round(item.size * self._page.height()))
             width = max(6, round(height * picture.width() / picture.height()))
-            return QRect(left, bottom - height, width, height)
+            # Расм белгиланган чизиқдан ПАСТГА чизилади, чунки қоғозга ҳам
+            # шундай тушади (`universal_renderer._draw_picture`: расмнинг
+            # ЮҚОРИ четi = baseline). Илгари бу ерда расм чизиқнинг устига
+            # кўрсатиларди — оператор печатни жойига қўяман деб турарди-ю,
+            # қоғозда у ўз бўйича пастга тушиб кетарди.
+            return QRect(left, bottom, width, height)
         metrics = QFontMetrics(self._font(item))
         if item.pitch:
             # letters live in cells: from half a cell left of the first

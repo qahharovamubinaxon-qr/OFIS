@@ -364,6 +364,41 @@ def styles() -> dict[str, Style]:
             for what in WHAT}
 
 
+#: Ҳужжат бланканинг ичида қаерда туриши: чапи, юқориси ва бўйи —
+#: ҳаммаси бланка ўлчамининг улуши. Бошланғичи — бутун варақ.
+WHOLE_PAGE = (0.0, 0.0, 1.0)
+PLACE_FILE = "place.json"
+
+
+def doc_place(blank: str) -> tuple[float, float, float]:
+    """Шу бланкада ҳужжат охирги марта қаерга қўйилган эди."""
+    store = home() / PLACE_FILE
+    if not store.exists():
+        return WHOLE_PAGE
+    try:
+        raw = json.loads(store.read_text("utf-8"))
+        kept = raw.get(_safe(blank)) if isinstance(raw, dict) else None
+        if isinstance(kept, list) and len(kept) == 3:
+            return (float(kept[0]), float(kept[1]), float(kept[2]))
+    except (OSError, ValueError, TypeError):
+        log.warning("ТАЙЁР: ҳужжатнинг жойи ўқилмади")
+    return WHOLE_PAGE
+
+
+def save_doc_place(blank: str, where: tuple[float, float, float]) -> None:
+    store = home() / PLACE_FILE
+    raw: dict = {}
+    if store.exists():
+        try:
+            loaded = json.loads(store.read_text("utf-8"))
+            raw = loaded if isinstance(loaded, dict) else {}
+        except (OSError, ValueError):
+            raw = {}
+    raw[_safe(blank)] = [round(v, 5) for v in where]
+    store.write_text(json.dumps(raw, ensure_ascii=False, indent=2),
+                     encoding="utf-8")
+
+
 def save_styles(chosen: dict[str, Style]) -> None:
     (home() / STYLE_FILE).write_text(
         json.dumps({k: v.as_dict() for k, v in chosen.items()},
@@ -489,7 +524,27 @@ def _lay_blank(page: fitz.Page, sheet: Path) -> None:
                       keep_proportion=False)
 
 
-def _compose(doc: fitz.Document, name: str, out: Path) -> Path:
+def _window(page: fitz.Page, source: fitz.Page,
+            where: tuple[float, float, float] | None) -> fitz.Rect:
+    """Ҳужжат бланканинг қаерига тушади.
+
+    Бланкада юқорида идоранинг номи, пастда реквизитлари бўлади, ва
+    ҳужжат уларнинг орасига сиғиши керак. Шунинг учун ўрни ҳам, ўлчами
+    ҳам танланади; айтилмаса — бутун варақ, яъни аввалгидек.
+    """
+    if where is None:
+        return page.rect
+    left, top, tall = where
+    height = max(1.0, tall * page.rect.height)
+    shape = source.rect
+    wide = height * (shape.width / shape.height) if shape.height else height
+    x = left * page.rect.width
+    y = top * page.rect.height
+    return fitz.Rect(x, y, x + wide, y + height)
+
+
+def _compose(doc: fitz.Document, name: str, out: Path,
+             where: tuple[float, float, float] | None = None) -> Path:
     """Ҳужжатни бланканинг устига кўчириш: 1-варақ олдига, 2-варақ орқасига."""
     sides = blank_sides(name)
     if not sides:
@@ -504,17 +559,18 @@ def _compose(doc: fitz.Document, name: str, out: Path) -> Path:
             page = made.new_page(width=source.rect.width,
                                  height=source.rect.height)
             _lay_blank(page, front if index % 2 == 0 else back)
+            window = _window(page, source, where)
             if _scanned_part(source) >= SCANNED:
                 # Сканер варақ: оқ фони бланкани ёпмасин деб, бутун варақ
                 # расмга айлантирилиб шаффофлаштирилади. Шу йўлда биз
                 # қўйган печать ва имзо ҳам ўз жойида қолади.
                 pixels = source.get_pixmap(dpi=SEE_DPI).tobytes("png")
-                page.insert_image(page.rect, stream=see_through(pixels),
+                page.insert_image(window, stream=see_through(pixels),
                                   overlay=True)
             else:
                 # Матнли ҳужжат: фони умуман йўқ, шунинг учун шундайлигича
                 # устига қўйилади ва ёзув ўткир қолади.
-                page.show_pdf_page(page.rect, doc, index, overlay=True)
+                page.show_pdf_page(window, doc, index, overlay=True)
         out.parent.mkdir(parents=True, exist_ok=True)
         made.save(str(out), garbage=4, deflate=True)
     finally:
@@ -523,10 +579,55 @@ def _compose(doc: fitz.Document, name: str, out: Path) -> Path:
     return out
 
 
-def on_blank(pdf: Path | str, name: str, out: Path) -> Path:
+def on_blank(pdf: Path | str, name: str, out: Path,
+             where: tuple[float, float, float] | None = None) -> Path:
     """Тайёр ҳужжатни бланканинг устига қўйиб, янги ПДФ қилиш."""
     with fitz.open(str(pdf)) as doc:
-        return _compose(doc, name, out)
+        return _compose(doc, name, out, where)
+
+
+def stamped_pages(stamped: bytes, zoom: float = 1.4) -> list[bytes]:
+    """Печать-ФИО-имзо қўйилган ҳужжатнинг варақлари — расм ҳолида.
+
+    Жойлаш ойнаси ҳужжатни бланка устида СУРИШ учун уни расм сифатида
+    кўрсатади, шунинг учун ҳужжат ҳали сақланмасданоқ керак бўлади.
+    """
+    out: list[bytes] = []
+    with fitz.open("pdf", stamped) as doc:
+        for page in doc:
+            out.append(page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+                       .tobytes("png"))
+    return out
+
+
+def blank_pages(name: str, count: int, zoom: float = 1.4) -> list[bytes]:
+    """Бланканинг варақлари — ҳужжатда нечта варақ бўлса шунча.
+
+    Биринчиси олди, иккинчиси орқаси, учинчиси яна олди.
+    """
+    sides = blank_sides(name)
+    if not sides:
+        raise ValidationError(f"«{name}» бланкаси топилмади.")
+    front = sides.get(FRONT) or sides.get(BACK)
+    back = sides.get(BACK) or front
+    out: list[bytes] = []
+    for index in range(max(1, count)):
+        sheet = front if index % 2 == 0 else back
+        if sheet.suffix.lower() == ".pdf":
+            with fitz.open(str(sheet)) as paper:
+                out.append(paper[0].get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+                           .tobytes("png"))
+        else:
+            out.append(sheet.read_bytes())
+    return out
+
+
+def stamp_only(pdf: Path | str, data: UniversalData,
+               spots: dict[str, Spot], *,
+               chosen: dict[str, Style] | None = None,
+               names: dict[str, str] | None = None) -> bytes:
+    """Печать, ФИО ва имзо қўйилган ҳужжат — ҳали сақланмаган."""
+    return _stamped(Path(pdf), data, spots, chosen, names)
 
 
 def after_name(pdf: Path | str, fio: Spot, text: str,
@@ -545,30 +646,30 @@ def after_name(pdf: Path | str, fio: Spot, text: str,
     return Spot(fio.page, placed.x, placed.baseline)
 
 
-def apply(pdf: Path | str, data: UniversalData, spots: dict[str, Spot],
-          out: Path, *, chosen: dict[str, Style] | None = None,
-          names: dict[str, str] | None = None,
-          blank: str = "") -> ReadyResult:
-    """Ҳужжатга печать, ФИО ва имзони қўйиб, янги ПДФ қилиб сақлаш.
-
-    ``names`` — қайси фирманинг печати ва имзоси ишлатилиши. ``blank``
-    айтилса, тайёр ҳужжат ўша бланканинг устига кўчирилади: биринчи
-    варақ олдига, иккинчиси орқасига.
-    """
-    source = Path(pdf)
-    if not source.exists():
-        raise ValidationError(f"Ҳужжат топилмади: {source.name}")
-    placed = {w: s for w, s in spots.items() if w in WHAT and s is not None}
-    if not placed:
+def _placed(spots: dict[str, Spot]) -> dict[str, Spot]:
+    kept = {w: s for w, s in spots.items() if w in WHAT and s is not None}
+    if not kept:
         raise ValidationError(
             "Ҳеч нарса жойлаштирилмаган — печать, ФИО ёки имзони қўйинг.")
+    return kept
 
+
+def _stamped(source: Path, data: UniversalData, spots: dict[str, Spot],
+             chosen: dict[str, Style] | None,
+             names: dict[str, str] | None) -> bytes:
+    """Печать, ФИО ва имзо қўйилган ҳужжат — байтлар ҳолида.
+
+    Файлга ёзилмайди: жойлаш ойнаси уни бланка устида суриш учун
+    сақланмасдан туриб кўрсатиши керак.
+    """
+    if not source.exists():
+        raise ValidationError(f"Ҳужжат топилмади: {source.name}")
+    placed = _placed(spots)
     style = chosen or styles()
     for which in PICTURES:
         if which not in placed:
             continue
-        wanted = (names or {}).get(which, "")
-        kept = picture_of(which, wanted)
+        kept = picture_of(which, (names or {}).get(which, ""))
         if kept is None:
             raise ValidationError(
                 f"{WHAT_LABELS[which]} танланмаган — аввал расмини юкланг "
@@ -577,13 +678,28 @@ def apply(pdf: Path | str, data: UniversalData, spots: dict[str, Spot],
         if which == SIGNATURE:
             png = inked(png, style[SIGNATURE].colour)
         setattr(data, f"{which}_png", png)
-
     fields = [_field(what, spot, style[what]) for what, spot in placed.items()]
+    return render(data, source, fields)
+
+
+def apply(pdf: Path | str, data: UniversalData, spots: dict[str, Spot],
+          out: Path, *, chosen: dict[str, Style] | None = None,
+          names: dict[str, str] | None = None,
+          blank: str = "",
+          where: tuple[float, float, float] | None = None) -> ReadyResult:
+    """Ҳужжатга печать, ФИО ва имзони қўйиб, янги ПДФ қилиб сақлаш.
+
+    ``names`` — қайси фирманинг печати ва имзоси ишлатилиши. ``blank``
+    айтилса, тайёр ҳужжат ўша бланканинг устига кўчирилади: биринчи
+    варақ олдига, иккинчиси орқасига.
+    """
+    source = Path(pdf)
+    stamped = _stamped(source, data, spots, chosen, names)
+    placed = _placed(spots)
     out.parent.mkdir(parents=True, exist_ok=True)
-    stamped = render(data, source, fields)
     if blank:
         with fitz.open("pdf", stamped) as ready:
-            _compose(ready, blank, out)
+            _compose(ready, blank, out, where)
     else:
         out.write_bytes(stamped)
     log.info("ТАЙЁР: %s → %s (%s)", source.name, out.name,

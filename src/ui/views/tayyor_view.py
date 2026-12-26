@@ -402,6 +402,19 @@ class TayyorView(QWidget):
             return
 
         data = self._data()
+        blank = (self._blank.currentText()
+                 if self._on_blank.isChecked() else "")
+
+        # Бланкага қўйиладиган бўлса — аввал КЎРСАТИЛАДИ. Бланкада юқорида
+        # идоранинг номи, пастда реквизитлари бўлади, ва ҳужжат уларнинг
+        # орасига сиғиши керак: шунинг учун ҳар сафар суриб-кичрайтириб
+        # кўриб олинади, ва сўнггиси эсда қолади.
+        where = None
+        if blank:
+            where = self._place_on_blank(data, spots, blank)
+            if where is None:
+                return
+
         stem = (data.surname or self._pdf.stem).strip() or "TAYYOR"
         chosen, _ = QFileDialog.getSaveFileName(
             self, "Қаерга сақлансин?", f"{stem}_ТАЙЁР.pdf", "ПДФ (*.pdf)")
@@ -410,11 +423,43 @@ class TayyorView(QWidget):
 
         self._progress.start("Ҳужжат тайёрланмоқда…")
         source, out = self._pdf, Path(chosen)
-        blank = (self._blank.currentText()
-                 if self._on_blank.isChecked() else "")
         run_async(tayyor.apply, source, data, spots, out,
-                  names=self._names(), blank=blank,
+                  names=self._names(), blank=blank, where=where,
                   on_success=self._done, on_error=self._failed)
+
+    def _place_on_blank(self, data, spots: dict,
+                        blank: str) -> tuple[float, float, float] | None:
+        """Ҳужжатни бланканинг ичига суриб-кичрайтириб жойлаш.
+
+        Бекор қилинса ``None`` қайтади — ҳеч нарса сақланмайди.
+        """
+        try:
+            stamped = tayyor.stamp_only(self._pdf, data, spots,
+                                        names=self._names())
+            sheets = tayyor.stamped_pages(stamped)
+            papers = tayyor.blank_pages(blank, len(sheets))
+        except OfisError as exc:
+            QMessageBox.warning(self, "Xato", exc.message)
+            return None
+
+        left, top, tall = tayyor.doc_place(blank)
+        items = {
+            index + 1: [Item(key=f"doc{index + 1}", label="📄 Ҳужжат",
+                             sample="ҲУЖЖАТ", x=left, baseline=top,
+                             size=tall, image=sheet)]
+            for index, sheet in enumerate(sheets)
+        }
+        dialog = MultiPageLayoutEditor(
+            papers, items, "ТАЙЁР — ҳужжатни бланкага жойлаш", self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+
+        values = dialog.result().items.get("doc1")
+        if not values or len(values) < 3:
+            return None
+        where = (values[0], values[1], values[2])
+        tayyor.save_doc_place(blank, where)
+        return where
 
     def _done(self, result: tayyor.ReadyResult) -> None:
         self._progress.finish()
