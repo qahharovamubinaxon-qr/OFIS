@@ -20,7 +20,74 @@ land on the wrapper instead. :attr:`view` is how the shell reaches past it;
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QScrollArea, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDateEdit,
+    QDoubleSpinBox,
+    QFormLayout,
+    QFrame,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QScrollArea,
+    QSpinBox,
+    QTextEdit,
+    QWidget,
+)
+
+#: Тор ойнада майдон шунчагача сиқилиши мумкин (пиксел). Бундан
+#: кичрайтирилса, ичидаги ёзув умуман кўринмай қолади.
+SHRINK_TO = 56
+
+#: Шунча белгидан узун ёзув ўраладиган бўлади. Қисқаси («Фамилия:»)
+#: барибир сиғади, ва уни ўраш фақат зарар.
+WRAP_OVER = 18
+
+#: Сиқилиши мумкин бўлган майдонлар. Расм, жадвал ва кўриниш
+#: ойначаларига тегилмайди — уларнинг ўлчами ишнинг ўзидан келади.
+SHRINKABLE = (QLineEdit, QComboBox, QDateEdit, QSpinBox, QDoubleSpinBox,
+              QPlainTextEdit, QTextEdit)
+
+
+def fit_to_width(view: QWidget) -> None:
+    """Экран торайганда ЁНБОШГА эмас, пастга ўссин.
+
+    Оператор ОФИС'ни экраннинг ярмида очганда майдонлар сиғмай қолар,
+    ва уларни кўриш учун сичқонча билан ўнга-чапга суришга тўғри
+    келарди. Ёнбошга суриш — энг ёмон ҳаракат: қайси майдон қаерда
+    эканини эслаб туриш керак, ва ярми доим кўринмайди.
+
+    Иккита нарса қилинади, иккови ҳам ҳар бўлимга бирданига:
+
+    * ҳар формада ёзув майдоннинг ЁНИДА турарди; энди жой етмаса
+      ЎЗИДАН ЮҚОРИГА чиқади (`WrapLongRows`), ва шу билан қатор икки
+      баравар тор бўла олади;
+    * қатъий кенглик берилган майдонларнинг энг КИЧИК чегараси
+      бўшатилади, энг каттаси эса ўз жойида қолади — яъни кенг ойнада
+      кўриниш ўзгармайди, тор ойнада эса сиқилади.
+
+    Шундан кейин ортиб қолгани пастга тушади, ва оператор фақат
+    сичқонча ғилдираги билан юради.
+    """
+    for form in view.findChildren(QFormLayout):
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        form.setFieldGrowthPolicy(
+            QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    # Ўралмайдиган ёзув — кенгликни ушлаб турадиган энг катта сабаб.
+    # Узун сарлавҳа ёки изоҳ бутун матнини битта қаторда талаб қилади,
+    # ва ойна ўшанча кенг бўлишга мажбур. Ўралса, пастга тушади.
+    for words in view.findChildren(QLabel):
+        if len(words.text()) > WRAP_OVER and not words.wordWrap():
+            words.setWordWrap(True)
+    boxes = [box for kind in SHRINKABLE for box in view.findChildren(kind)]
+    for box in boxes:
+        smallest = box.minimumWidth()
+        if smallest <= SHRINK_TO:
+            continue
+        # Қатъий кенглик (`setFixedWidth`) мин ва максни баравар қўяди:
+        # максини сақлаб, минини бўшатамиз.
+        box.setMaximumWidth(max(box.maximumWidth(), smallest))
+        box.setMinimumWidth(SHRINK_TO)
 
 
 class ScrollHost(QScrollArea):
@@ -30,6 +97,7 @@ class ScrollHost(QScrollArea):
         super().__init__()
         self.setObjectName("screenScroll")
         self.view = view
+        fit_to_width(view)
         self.setWidgetResizable(True)       # the screen still fills a tall window
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setHorizontalScrollBarPolicy(

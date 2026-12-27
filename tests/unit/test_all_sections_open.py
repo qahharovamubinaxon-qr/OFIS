@@ -89,3 +89,48 @@ def test_both_themes_apply_to_every_section(window) -> None:
         window.open_section("nav.mig")
         window.open_section("nav.patent")
     assert window._theme == "dark"
+
+
+#: Оператор ОФИС'ни кўпинча экраннинг ярмида очади — иккинчи ярмида
+#: ишчининг ҳужжати туради. 760 пиксел — одатдаги экраннинг ярми.
+HALF_SCREEN = 760
+
+
+def test_no_section_makes_the_operator_scroll_sideways(window) -> None:
+    """Ярим экранда ҳам ҳамма майдон кўринсин.
+
+    Оператор шуни айтди: «экранни ярмига очсам тўлиқ сиғмаяпти,
+    сичқонча билан ўнга-чапга суриб кўряпман». Ёнбошга суриш — энг
+    ёмон ҳаракат: қайси майдон қаерда эканини эслаб туриш керак.
+    Пастга суриш майли, ғилдирак билан бўлади.
+    """
+    from PySide6.QtWidgets import QApplication
+
+    from src.ui.main_window import _NAV
+    from src.ui.widgets.screen_scroll import ScrollHost
+
+    window.resize(HALF_SCREEN, 900)
+    sideways = []
+    # Ҳали тузатилмаганлари. Булар ҳар бирида ёнма-ён терилган узун
+    # қатор бор, ва уни ўраладиганига (`src/ui/widgets/flow.py`)
+    # алмаштириш керак — бўлимма-бўлим, қўлда. Рўйхат фақат
+    # ҚИСҚАРИШИ мумкин: янгиси қўшилса, тест шуни айтади.
+    known = {
+        "nav.process", "nav.registration", "nav.hostel", "nav.tayyor",
+        "nav.dms", "nav.inn", "nav.beydjik", "nav.patent", "nav.chek",
+        "nav.razreshenie", "nav.ppu", "nav.snils", "nav.mig", "nav.svera",
+        "nav.sertifikat", "nav.dover", "nav.perevod", "nav.template",
+        "nav.photo", "nav.jpg2pdf", "nav.companies",
+    }
+    for _g, key, *_r in _NAV:
+        window.open_section(key)
+        screen = window._stack.currentWidget()
+        if not isinstance(screen, ScrollHost):
+            continue
+        screen.resize(HALF_SCREEN - 40, 860)
+        QApplication.processEvents()
+        over = screen.horizontalScrollBar().maximum()
+        if over > 0 and key not in known:
+            sideways.append(f"{key} (+{over}px)")
+    assert not sideways, "ёнбошга суриш ЯНГИ бўлимларда пайдо бўлди: " + \
+        ", ".join(sideways)

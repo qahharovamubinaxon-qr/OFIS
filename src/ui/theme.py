@@ -64,6 +64,7 @@ PAPER: dict[str, str] = {
     "nav.uzbspravka": "sage",      # ўзбек давлат портали — яшил муҳр
     "nav.kukpatent": "sage",       # картанинг ўзи яшил-кўк
     "nav.universal": "brass",      # ҳар хил бланка — нейтрал
+    "nav.passportpdf": "blue",     # паспортдан A4 PDF
     "nav.tayyor": "violet",        # тайёр ҳужжатга муҳр ва имзо
 }
 
@@ -111,6 +112,16 @@ LIGHT: dict[str, Stock] = {
     "brass": Stock("#7A6028", "#8D7133", "#FFFFFF"),
     "house": Stock("#2F5580", "#3D6693", "#FFFFFF"),
 }
+
+
+#: Неоморфизм кўк, тўқ сариқ ва оқда ишланди: кўк — асосий ҳаракат
+#: (тугма, фокус, жараён), тўқ сариқ — огоҳлантириш. Лекин ҳар
+#: бўлимнинг ЎЗ ранги ўчирилмади: оператор бўлимни рангидан ҳам
+#: танийди, ва уни олиб ташлаш — ишлаб турган нарсани бузиш.
+#: Ҳаммасини кўк қилиш керак бўлса, қуйидаги иккита қатор етарли:
+#: `return NEUMORPHIC_INK["light" if theme == "light" else "dark"]`.
+NEUMORPHIC_INK = {"light": Stock("#2F6BD8", "#3F7BE8", "#FFFFFF"),
+                  "dark": Stock("#4D87F0", "#6098FF", "#0B1020")}
 
 
 def stock_for(nav_key: str, theme: str = "dark") -> Stock:
