@@ -217,7 +217,7 @@ class PassportPdfView(QWidget):
         if made and made[0].ok:
             self._result.setCurrentRow(0)
 
-        stuck = [m for m in made if not m.ok and "чегараси" in m.error.lower()]
+        stuck = [m for m in made if m.needs_corners]
         if stuck:
             self._offer_corners(stuck[0])
         elif all(m.ok for m in made):

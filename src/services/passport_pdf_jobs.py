@@ -63,6 +63,10 @@ class Made:
     pdf: Path | None = None
     error: str = ""
     warnings: tuple[str, ...] = field(default_factory=tuple)
+    #: Ҳужжатнинг чегараси топилмади — оператор 4 бурчакни ўзи
+    #: кўрсатиши керак. Бу ҲОЛАТ, хато матни эмас: матнга қараб
+    #: иш тутилса, бир сўз ўзгариши билан ойна очилмай қоларди.
+    needs_corners: bool = False
 
     @property
     def ok(self) -> bool:
@@ -137,8 +141,11 @@ def make_one(person: Person, style: str = "color", *, ocr=None,
             passport_corners=person.passport_corners,
             card_corners=person.card_corners)
     except ValueError as exc:
-        # Ҳужжат чегараси топилмади — оператор бурчакларни ўзи белгилайди.
-        return Made(person, error=str(exc), warnings=warnings)
+        # Ҳужжат чегараси топилмади. ПДФ ЯСАЛМАЙДИ: асл қийшиқ расмни
+        # ўзгаришсиз қоғозга чиқариш — ишни қилмай, қилдим деб кўрсатиш.
+        # Оператор бурчакларни ўзи белгилайди.
+        return Made(person, error=str(exc), warnings=warnings,
+                    needs_corners=True)
     except OfisError as exc:
         return Made(person, error=exc.message, warnings=warnings)
     except Exception as exc:                            # noqa: BLE001

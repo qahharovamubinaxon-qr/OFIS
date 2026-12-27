@@ -78,40 +78,65 @@ def _order(pts: np.ndarray) -> np.ndarray:
     return np.roll(pts, -int(np.argmin(pts.sum(axis=1))), axis=0).astype(np.float32)
 
 
-def find_corners(img: np.ndarray) -> np.ndarray | None:
-    """Stol ustida olingan suratdan hujjatning 4 burchagini topadi."""
-    k = 1000 / max(img.shape[:2])
-    small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-    gray = cv2.GaussianBlur(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), (5, 5), 0)
-    sat = cv2.GaussianBlur(cv2.cvtColor(small, cv2.COLOR_BGR2HSV)[..., 1], (5, 5), 0)
-    masks = []
-    for channel in (gray, sat):
-        _, th = cv2.threshold(channel, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-        masks += [th, 255 - th]
-    masks.append(cv2.dilate(cv2.Canny(gray, 40, 120), np.ones((5, 5), np.uint8)))
+def _segment(img: np.ndarray) -> np.ndarray | None:
+    """GrabCut bilan hujjatni fondan ajratadi (gilam, naqshli stol ustida ham)."""
+    h, w = img.shape[:2]
+    mask = np.zeros((h, w), np.uint8)
+    mx, my = max(2, w // 100), max(2, h // 100)
+    cv2.setRNGSeed(0)
+    cv2.grabCut(img, mask, (mx, my, w - 2 * mx, h - 2 * my), np.zeros((1, 65)), np.zeros((1, 65)),
+                8, cv2.GC_INIT_WITH_RECT)
+    fg = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8) * 255
+    fg = cv2.morphologyEx(fg, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    fg = cv2.morphologyEx(cv2.copyMakeBorder(fg, 40, 40, 40, 40, cv2.BORDER_CONSTANT), cv2.MORPH_CLOSE,
+                          np.ones((61, 61), np.uint8))[40:-40, 40:-40]
+    contours, _ = cv2.findContours(fg, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not contours:
+        return None
+    best = max(contours, key=cv2.contourArea)
+    return best if cv2.contourArea(best) > 0.2 * w * h else None
 
-    total = small.shape[0] * small.shape[1]
-    best, best_score = None, 0.0
-    for mask in masks:
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
-        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        for c in sorted(contours, key=cv2.contourArea, reverse=True)[:3]:
-            hull = cv2.convexHull(c)
-            area = cv2.contourArea(hull)
-            if not 0.2 * total < area < 0.97 * total:
-                continue
-            peri = cv2.arcLength(hull, True)
-            for eps in (0.015, 0.02, 0.03, 0.05):
-                quad = cv2.approxPolyDP(hull, eps * peri, True)
-                if len(quad) == 4:
-                    # to'rtburchak konturni qanchalik aniq qoplashi + kattaligi
-                    fit = min(area, cv2.contourArea(quad)) / max(area, cv2.contourArea(quad))
-                    solidity = cv2.contourArea(c) / area
-                    score = fit * solidity * (area / total) ** 0.5
-                    if score > best_score:
-                        best, best_score = quad.reshape(4, 2) / k, score
-                    break
-    return None if best is None else _order(best.astype(np.float32))
+
+def _cross(a: tuple, b: tuple) -> np.ndarray:
+    (p, d), (q, e) = a, b
+    t = np.linalg.solve(np.array([d, -e]).T, q - p)[0]
+    return p + t * d
+
+
+def find_corners(img: np.ndarray) -> np.ndarray | None:
+    """Hujjatning 4 burchagini topadi: har bir chetga to'g'ri chiziq moslab, kesishtiradi."""
+    k = 900 / max(img.shape[:2])
+    small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    contour = _segment(small)
+    if contour is None:
+        return None
+    points = contour.reshape(-1, 2).astype(np.float32)
+    box = _order(cv2.boxPoints(cv2.minAreaRect(contour)))
+    lines = []
+    for i in range(4):
+        p, q = box[i], box[(i + 1) % 4]
+        length = np.linalg.norm(q - p)
+        u = (q - p) / length
+        normal = np.array([-u[1], u[0]])
+        along = (points - p) @ u / length
+        away = np.abs((points - p) @ normal)
+        side = points[(along > 0.08) & (along < 0.92) & (away < 0.08 * length)]
+        if len(side) < 20:
+            return None
+        vx, vy, x, y = cv2.fitLine(side, cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
+        point, direction = np.array([x, y]), np.array([vx, vy])
+        # chiziqni tashqariga surish: chetdagi yozuv va teshikli raqam kesilmasin
+        out = np.array([direction[1], -direction[0]])
+        if out @ (point - points.mean(axis=0)) < 0:
+            out = -out
+        point = point + out * max(0.0, float(np.percentile((side - point) @ out, 97)))
+        lines.append((point, direction))
+    quad = np.float32([_cross(lines[i - 1], lines[i]) for i in range(4)])
+    ratio = cv2.contourArea(quad) / cv2.contourArea(contour)
+    if not 0.9 < ratio < 1.15:
+        return None
+    quad = quad.mean(axis=0) + (quad - quad.mean(axis=0)) * 1.012  # chetdagi yozuv kesilmasin
+    return _order(quad / k)
 
 
 def warp(img: np.ndarray, corners: np.ndarray) -> np.ndarray:

@@ -316,3 +316,45 @@ def test_the_screen_refuses_an_empty_run(tmp_path) -> None:
 
     assert said and "Паспорт" in said[0]
     assert view._result.count() == 0
+
+
+# ------------------------------------- чегара топилмаганда нима бўлади
+def test_a_document_with_no_edge_makes_no_pdf(tmp_path) -> None:
+    """Қийшиқ расмни ўзгаришсиз қоғозга чиқариш — ишни қилмаслик.
+
+    Шунинг учун ПДФ умуман ясалмайди: хато айтилади ва «бурчакларни
+    ўзингиз белгиланг» деган ҲОЛАТ қайтарилади.
+    """
+    import numpy as np
+    from PIL import Image
+
+    # шовқин: чегараси йўқ, ажратиб бўлмайди
+    noise = np.random.default_rng(7).integers(0, 255, (700, 900, 3), dtype=np.uint8)
+    path = tmp_path / "shovqin.jpg"
+    Image.fromarray(noise).save(path)
+    out = tmp_path / "out"
+
+    made = make_one(Person(passport=path), folder=out)
+
+    assert not made.ok
+    assert made.needs_corners, "бурчак ойнаси очилмас эди"
+    assert made.pdf is None
+    assert not list(out.glob("*.pdf")), "қийшиқ расм ПДФ бўлиб чиқиб кетди"
+
+
+def test_corners_given_by_hand_are_used(tmp_path) -> None:
+    """Оператор кўрсатган 4 нуқта билан текисланади."""
+    import numpy as np
+    from PIL import Image
+
+    noise = np.random.default_rng(7).integers(0, 255, (700, 900, 3), dtype=np.uint8)
+    path = tmp_path / "shovqin.jpg"
+    Image.fromarray(noise).save(path)
+
+    made = make_one(
+        Person(passport=path,
+               passport_corners=[[60, 60], [840, 70], [830, 640], [70, 630]]),
+        folder=tmp_path / "out")
+
+    assert made.ok, made.error
+    assert not made.needs_corners
