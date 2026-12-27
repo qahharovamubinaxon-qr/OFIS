@@ -9,6 +9,11 @@ PyMuPDF>=1.24
 # with PySide6's Qt).
 opencv-python-headless>=4.9,<5
 Pillow>=10.3
+numpy>=1.26
+# PASPORT PDF renders a PDF page as one picture. Only the WHOLE page: a
+# migration card's filled-in answers can live in a separate text layer, and
+# pulling the embedded image out would hand back the empty blank.
+pypdfium2>=4.30
 python-dotenv>=1.0
 # google-generativeai was REMOVED: Google ended support for it and it pinned
 # protobuf<6, which held the office's other (Firebase) program below the

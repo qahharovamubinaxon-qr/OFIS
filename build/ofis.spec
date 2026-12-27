@@ -58,7 +58,10 @@ except Exception:  # noqa: BLE001 - torch йўқ енгил йиғиш
 # қисмлари PYZ га тушган, кенгайтмалари эса йўқ. collect_all уларни мажбурий
 # йиғади. rembg + GFPGAN стеки (AI юз тиклаш) ҳам шу ерда; йўқ бўлса
 # (енгил йиғиш) ўтказиб юборилади.
-for _pkg in ("numpy", "cv2", "onnxruntime",
+# pypdfium2_raw — ПАСПОРТ PDF бўлими ПДФ варағини расм қилиб чизади.
+# Унинг кенгайтмаси (.pyd) PYZ га тушмайди, шунинг учун collect_all шарт:
+# акс ҳолда EXE да «No module named pypdfium2_raw» бўлади.
+for _pkg in ("numpy", "cv2", "onnxruntime", "pypdfium2", "pypdfium2_raw",
              "rembg", "gfpgan", "facexlib", "basicsr"):
     try:
         _d, _b, _h = collect_all(_pkg)

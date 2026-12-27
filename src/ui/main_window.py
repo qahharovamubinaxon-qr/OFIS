@@ -119,6 +119,8 @@ _NAV = [
      "Ўз PDF/Word шаблонингизни программа ўзи тушунади", "🧩"),
     (None, "nav.photo", "РАСМ-ФОТО", "Документ учун 3×4 расм тайёрлаш", "📷"),
     (None, "nav.jpg2pdf", "JPG→PDF", "Расмлардан PDF йиғиш", "🖼️"),
+    (None, "nav.passportpdf", "ПАСПОРТ PDF",
+     "Паспорт ва миграцион карта — текис A4 PDF", "🛂"),
     (None, "nav.summa", "СУММА-ДАТА", "Сумма ва санани пропись қилиш", "🔢"),
     (None, "nav.mrzcheck", "МРЗ ТЕКШИРУВ",
      "Паспорт / виза МРЗ назорат рақамларини текшириш", "🔍"),
@@ -576,6 +578,10 @@ class MainWindow(QMainWindow):
             return PerevodView(PerevodService(
                 key_getter=lambda: str(self._settings.get("ai.gemini_key", "") or ""),
                 cert_getter=_perevod_cert(self._container)))
+        if key == "nav.passportpdf":
+            from src.ui.views.passport_pdf_view import PassportPdfView
+
+            return PassportPdfView(self._container.resolve(OcrService))
         if key == "nav.jpg2pdf":
             from src.ui.views.jpg2pdf_view import Jpg2PdfView
 
