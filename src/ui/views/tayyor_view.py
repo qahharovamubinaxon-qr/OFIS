@@ -40,6 +40,7 @@ from src.pdf.universal_fields import SIGNATURE, STAMP, UniversalData
 from src.pdf.universal_renderer import page_pngs
 from src.services import tayyor_service as tayyor
 from src.services.tayyor_anchors import Spot
+from src.ui.widgets.flow import flowing
 from src.ui.widgets.layout_editor import Item
 from src.ui.widgets.multipage_layout_editor import MultiPageLayoutEditor
 from src.ui.widgets.panel import panelled
@@ -80,7 +81,7 @@ class TayyorView(QWidget):
         for label, box in (("Фамилия:", self._surname), ("Исм:", self._first),
                            ("Отасининг исми:", self._patronymic)):
             who.addRow(label, box)
-        root.addWidget(panelled("ҲУЖЖАТГА ЁЗИЛАДИГАН ФИО", who))
+        root.addWidget(panelled("ФИО", who))
 
         # -------------------------------------------------- муҳр ва имзо
         # Идорада бир неча фирма бор, ҳар бирининг ўз печати — шунинг
@@ -88,10 +89,10 @@ class TayyorView(QWidget):
         kept = QFormLayout()
         self._picked: dict[str, QComboBox] = {}
         for which, title in ((STAMP, "Печать:"), (SIGNATURE, "Имзо:")):
-            row = QHBoxLayout()
             box = QComboBox()
+            box.setMinimumWidth(160)
             self._picked[which] = box
-            row.addWidget(box, 1)
+            cells: list = [box]
             if which == SIGNATURE:
                 # Имзони ҳар сафар расмга айлантириб юришнинг кераги йўқ:
                 # шу ернинг ўзида сичқонча билан чизилади.
@@ -99,45 +100,45 @@ class TayyorView(QWidget):
                 draw.setToolTip("Сичқонча билан имзо қўйинг — шу ернинг "
                                 "ўзида сақланади")
                 draw.clicked.connect(self._draw)
-                row.addWidget(draw)
+                cells.append(draw)
             upload = QPushButton("Юклаш…")
             upload.clicked.connect(lambda _c=False, w=which: self._upload(w))
-            row.addWidget(upload)
+            cells.append(upload)
             drop = QPushButton("Ўчириш")
             drop.clicked.connect(lambda _c=False, w=which: self._drop(w))
-            row.addWidget(drop)
+            cells.append(drop)
             holder = QWidget()
-            holder.setLayout(row)
+            holder.setLayout(flowing(*cells))
             kept.addRow(title, holder)
         self._after = QCheckBox("Имзо ФИО дан кейин турсин (битта пробел ташлаб)")
         self._after.setChecked(True)
         kept.addRow("", self._after)
-        root.addWidget(panelled("ФИРМАНИНГ ПЕЧАТИ ВА ИМЗОСИ", kept))
+        root.addWidget(panelled("ПЕЧАТЬ ВА ИМЗО", kept))
 
         # -------------------------------------------------- бланка
         paper = QFormLayout()
         self._on_blank = QCheckBox("Ҳужжат бланканинг устига қўйилсин")
         paper.addRow("", self._on_blank)
-        pick = QHBoxLayout()
         self._blank = QComboBox()
-        pick.addWidget(self._blank, 1)
+        self._blank.setMinimumWidth(160)
+        pick_cells: list = [self._blank]
         for side, title in ((tayyor.FRONT, "Олдини юклаш…"),
                             (tayyor.BACK, "Орқасини юклаш…")):
             button = QPushButton(title)
             button.clicked.connect(
                 lambda _c=False, sd=side: self._upload_blank(sd))
-            pick.addWidget(button)
+            pick_cells.append(button)
         drop = QPushButton("Ўчириш")
         drop.clicked.connect(self._drop_blank)
-        pick.addWidget(drop)
+        pick_cells.append(drop)
         holder = QWidget()
-        holder.setLayout(pick)
+        holder.setLayout(flowing(*pick_cells))
         paper.addRow("Бланка:", holder)
         self._blank_state = QLabel("")
         self._blank_state.setStyleSheet("color:#8a94a3;")
         paper.addRow("", self._blank_state)
         self._blank.currentTextChanged.connect(lambda _t: self._say_blank())
-        root.addWidget(panelled("БЛАНКА (1-варақ олди, 2-варақ орқа)", paper))
+        root.addWidget(panelled("БЛАНКА", paper))
 
         # -------------------------------------------------- қилиш
         run_row = QHBoxLayout()

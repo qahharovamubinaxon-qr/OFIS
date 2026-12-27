@@ -40,6 +40,7 @@ from src.controllers.hostel_controller import HostelController
 from src.domain.registration_address import RegistrationAddress
 from src.services.hostel_service import HostelResult
 from src.ui.widgets.drop_zone import DropZone
+from src.ui.widgets.flow import flowing
 from src.ui.widgets.run_progress import RunProgress
 from src.ui.widgets.spot_picker import SpotPickerDialog
 from src.ui.widgets.panel import panelled
@@ -171,12 +172,12 @@ class AddHostelDialog(QDialog):
         pick.addWidget(btn)
         outer.addLayout(pick)
 
-        spot_row = QHBoxLayout()
+        spot_row_items: list = []
         self._spot_label = QLabel("Boshlanish sanasi: blankaning standart joyida")
         spot_btn = QPushButton("Boshlanish sanasi joyi…")
         spot_btn.clicked.connect(self._pick_spot)
-        spot_row.addWidget(self._spot_label, stretch=1)
-        spot_row.addWidget(spot_btn)
+        spot_row_items.append(self._spot_label)
+        spot_row_items.append(spot_btn)
         outer.addLayout(spot_row)
 
         buttons = QDialogButtonBox(
@@ -265,11 +266,13 @@ class HostelView(QWidget):
         title.setObjectName("viewTitle")
         root.addWidget(title)
 
-        row = QHBoxLayout()
+        row_items: list = []
         self._hostel = QComboBox()
+        
         self._reload()
-        row.addWidget(QLabel("Xostel:"))
-        row.addWidget(self._hostel, stretch=2)
+        self._hostel.setMinimumWidth(230)
+        row_items.append(QLabel("Xostel:"))
+        row_items.append(self._hostel)
 
         add = QPushButton("+ Yangi xostel")
         add.clicked.connect(self._add)
@@ -278,55 +281,53 @@ class HostelView(QWidget):
                         "хўжайин, ИНН. Бланка янги маълумот билан қайта "
                         "босилади.")
         edit.clicked.connect(self._edit)
-        row.addWidget(edit)
+        row_items.append(edit)
         arrange = QPushButton("📐 Матнларни жойлаш")
         arrange.setToolTip("Бланка экранга чиқади — матнларни суриб, "
                            "катта-кичик қилиб, шрифт ва рангини танлаб, "
                            "ўз матнингизни қўшиб жойлайсиз. Имзо ҳам шу "
                            "ерда суриб қўйилади. Шу бланка учун сақланади.")
         arrange.clicked.connect(self._arrange)
-        row.addWidget(arrange)
+        row_items.append(arrange)
         sign = QPushButton("✒️ Имзо")
         sign.setToolTip("Шу бланкага босиладиган имзо расми — бир марта "
                         "юкланади, кейин «📐» да жойига суриб қўйилади")
         sign.clicked.connect(self._pick_signature)
-        row.addWidget(sign)
-        row.addWidget(add)
+        row_items.append(sign)
+        row_items.append(add)
         rm = QPushButton("🗑")
         rm.setToolTip("Tanlangan xostelni ro'yxatdan o'chirish")
         rm.setFixedWidth(40)
         rm.clicked.connect(self._remove)
-        row.addWidget(rm)
+        row_items.append(rm)
         restore = QPushButton("↩")
         restore.setToolTip("O'chirilgan xostelni tiklash")
         restore.setFixedWidth(40)
         restore.clicked.connect(self._restore)
-        row.addWidget(restore)
+        row_items.append(restore)
         spot = QPushButton("🎯")
         spot.setToolTip("Boshlanish sanasi shu xostelda qayerga chiqsin")
         spot.setFixedWidth(40)
         spot.clicked.connect(self._pick_spot)
-        row.addWidget(spot)
-        root.addWidget(panelled("", row))
+        row_items.append(spot)
+        root.addWidget(panelled("", flowing(*row_items)))
 
-        dates = QHBoxLayout()
+        dates_items: list = []
         self._start = QDateEdit()
         self._start.setDisplayFormat("dd.MM.yyyy")
         self._start.setDate(QDate.currentDate())
         self._start.setCalendarPopup(True)
-        dates.addWidget(QLabel("Boshlanishi:"))
-        dates.addWidget(self._start)
+        dates_items.append(QLabel("Boshlanishi:"))
+        dates_items.append(self._start)
         self._expiry = QDateEdit()
         self._expiry.setDisplayFormat("dd.MM.yyyy")
         self._expiry.setDate(QDate.currentDate().addDays(90))
         self._expiry.setCalendarPopup(True)
-        dates.addWidget(QLabel("Tugashi:"))
-        dates.addWidget(self._expiry)
-        dates.addStretch(1)
-        root.addWidget(panelled("Саналар", dates))
+        dates_items.append(QLabel("Tugashi:"))
+        dates_items.append(self._expiry)
+        root.addWidget(panelled("Саналар", flowing(*dates_items)))
 
-        up = QHBoxLayout()
-        up.setSpacing(12)
+        kept: list = []
         self._dz_passport = DropZone("🛂", "Паспорт")
         self._dz_patent = DropZone("📄", "Патент (олд)")
         self._dz_patent_back = DropZone("🔄", "Патент (орқа)")
@@ -335,8 +336,9 @@ class HostelView(QWidget):
         # the patent are read together rather than twice
         for dz in (self._dz_passport, self._dz_patent, self._dz_patent_back):
             dz.changed.connect(self._on_dropped)
-            up.addWidget(dz, stretch=1)
-        root.addLayout(up)
+            dz.setMinimumWidth(250)
+            kept.append(dz)
+        root.addLayout(flowing(*kept))
 
         # -- what was read, for the operator to check -------------------
         # Reading and printing used to be one press, so a wrong name off a

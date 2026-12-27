@@ -34,6 +34,7 @@ from src.services.manual_entry import DEFAULT_PROFESSION
 from src.ui.i18n import Translator
 from src.ui.views.manual_dialog import ManualFillDialog
 from src.ui.widgets.drop_zone import DropZone
+from src.ui.widgets.flow import flowing
 from src.ui.widgets.run_progress import RunProgress
 from src.ui.widgets.section import field, header
 
@@ -57,33 +58,38 @@ class ProcessView(QWidget):
             "тайёр бўлади.", badge))
 
         # -- company + date + должность --------------------------------
-        row = QHBoxLayout()
-        row.setSpacing(16)
+        # Ҳар устунча алоҳида идишда: ўраладиган қатор фақат виджет
+        # қабул қилади, тартибни эмас. Тор ойнада улар пастга тушади.
         self._company = QComboBox()
         self._reload_companies()
-        row.addLayout(field("Фирма", self._company, stretch=1), stretch=2)
-
+        self._company.setMinimumWidth(220)
         self._date = QDateEdit()
         self._date.setDisplayFormat("dd.MM.yyyy")
         self._date.setDate(QDate.currentDate())
         self._date.setCalendarPopup(True)
-        row.addLayout(field("Дата", self._date))
-
         self._profession = QLineEdit(DEFAULT_PROFESSION)
-        row.addLayout(field("Должность", self._profession, stretch=1), stretch=1)
-        root.addLayout(row)
+        self._profession.setMinimumWidth(200)
+        cells = []
+        for label, box in (("Фирма", self._company), ("Дата", self._date),
+                           ("Должность", self._profession)):
+            holder = QWidget()
+            holder.setLayout(field(label, box, stretch=1))
+            cells.append(holder)
+        root.addLayout(flowing(*cells))
 
         # -- AI upload: big drag & drop tiles ---------------------------
-        up = QHBoxLayout()
-        up.setSpacing(16)
+        kept: list = []
         self._dz_passport = DropZone("🛂", "Паспорт")
         self._dz_patent = DropZone("📄", "Патент (олд)")
         self._dz_patent_back = DropZone("🔄", "Патент (орқа)")
         # dropped and read at once, coalesced so passport+patent read together
         for dz in (self._dz_passport, self._dz_patent, self._dz_patent_back):
             dz.changed.connect(self._on_dropped)
-            up.addWidget(dz, stretch=1)
-        root.addLayout(up)
+            dz.setMinimumWidth(250)
+            kept.append(dz)
+        # Ўраладиган қатор: тор ойнада майдонлар пастга тушади. Илгари
+        # булар ўралмайдиган қаторда турарди ва ўнгдагиси кесиларди.
+        root.addLayout(flowing(*kept))
 
         # -- what was read, for the operator to check -------------------
         from src.ui.widgets.passport_review import PassportReview
@@ -95,7 +101,6 @@ class ProcessView(QWidget):
         self._settle.timeout.connect(self._read_now)
 
         # -- actions ----------------------------------------------------
-        actions = QHBoxLayout()
         self._run = QPushButton("▶  RUN (AI)")
         self._run.setObjectName("runButton")
         self._run.clicked.connect(self._run_ai)
@@ -103,10 +108,7 @@ class ProcessView(QWidget):
         self._manual.clicked.connect(self._run_manual)
         self._batch = QPushButton("📦  ZIP (ko'p ishchi)")
         self._batch.clicked.connect(self._run_batch)
-        actions.addWidget(self._run)
-        actions.addWidget(self._manual)
-        actions.addWidget(self._batch)
-        actions.addStretch(1)
+        actions = flowing(self._run, self._manual, self._batch)
         root.addLayout(actions)
 
         self._progress = RunProgress()

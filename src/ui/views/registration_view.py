@@ -39,6 +39,7 @@ from src.domain.registration_address import RegistrationAddress
 from src.services.registration_address_service import RegistrationAddressService
 from src.services.registration_service import RegistrationResult
 from src.ui.widgets.drop_zone import DropZone
+from src.ui.widgets.flow import flowing
 from src.ui.widgets.run_progress import RunProgress
 from src.ui.widgets.panel import panelled
 
@@ -222,11 +223,13 @@ class RegistrationView(QWidget):
         root.addWidget(title)
 
         # -- address + registration expiry ------------------------------
-        row = QHBoxLayout()
+        # Ўраладиган қатор: ойна торайса тугмалар пастга тушади. Илгари
+        # булар битта `QHBoxLayout`да турарди, ва у ҳеч қачон ўралмайди —
+        # экраннинг ярмида «Патент (олд)» ўнг четда кесилиб қоларди.
         self._address = QComboBox()
         self._reload_addresses()
-        row.addWidget(QLabel("Manzil:"))
-        row.addWidget(self._address, stretch=2)
+        self._address.setMinimumWidth(240)
+        row_items: list = [QLabel("Manzil:"), self._address]
 
         add = QPushButton("+ Yangi manzil")
         add.clicked.connect(self._add_address)
@@ -234,41 +237,42 @@ class RegistrationView(QWidget):
         edit.setToolTip("Танланган манзилни ўзгартириш — кўча, уй, квартира, "
                         "хўжайин. Бланка янги маълумот билан қайта босилади.")
         edit.clicked.connect(self._edit_address)
-        row.addWidget(edit)
+        row_items.append(edit)
         arrange = QPushButton("📐 Матнларни жойлаш")
         arrange.setToolTip("Бланка ва унга ёзиладиган маълумотлар экранга "
                            "чиқади — сичқонча билан суриб, катта-кичик қилиб "
                            "жойига қўйинг. Шу бланка учун сақланиб қолади.")
         arrange.clicked.connect(self._arrange)
-        row.addWidget(arrange)
-        row.addWidget(add)
+        row_items.append(arrange)
+        row_items.append(add)
         rm = QPushButton("🗑")
         rm.setToolTip("Tanlangan manzilni ro'yxatdan o'chirish")
         rm.setFixedWidth(40)
         rm.clicked.connect(self._remove_address)
-        row.addWidget(rm)
+        row_items.append(rm)
 
         self._expiry = QDateEdit()
         self._expiry.setDisplayFormat("dd.MM.yyyy")
         self._expiry.setDate(QDate.currentDate().addDays(90))
         self._expiry.setCalendarPopup(True)
-        row.addWidget(QLabel("Ro'yxat tugashi:"))
-        row.addWidget(self._expiry)
-        root.addWidget(panelled("", row))
+        row_items.append(QLabel("Ro'yxat tugashi:"))
+        row_items.append(self._expiry)
+        root.addWidget(panelled("", flowing(*row_items)))
 
         # -- uploads ----------------------------------------------------
-        up = QHBoxLayout()
-        up.setSpacing(12)
         self._dz_passport = DropZone("🛂", "Паспорт")
         self._dz_patent = DropZone("📄", "Патент (олд)")
         self._dz_patent_back = DropZone("🔄", "Патент (орқа)")
         # dropped and read at once: the operator does not press anything, and
         # every dropped file re-reads after a short settle so the passport and
         # the patent are read together rather than twice
-        for dz in (self._dz_passport, self._dz_patent, self._dz_patent_back):
+        zones = (self._dz_passport, self._dz_patent, self._dz_patent_back)
+        for dz in zones:
             dz.changed.connect(self._on_dropped)
-            up.addWidget(dz, stretch=1)
-        root.addLayout(up)
+            # Кенг ойнада учови ёнма-ён туради, торида эса пастга
+            # тушади — кесилиб қолмайди.
+            dz.setMinimumWidth(250)
+        root.addLayout(flowing(*zones))
 
         # -- what was read, for the operator to check -------------------
         # Reading and printing used to be one press, so a wrong name off a

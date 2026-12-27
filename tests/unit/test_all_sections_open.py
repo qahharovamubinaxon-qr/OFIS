@@ -116,7 +116,7 @@ def test_no_section_makes_the_operator_scroll_sideways(window) -> None:
     # алмаштириш керак — бўлимма-бўлим, қўлда. Рўйхат фақат
     # ҚИСҚАРИШИ мумкин: янгиси қўшилса, тест шуни айтади.
     known = {
-        "nav.process", "nav.registration", "nav.hostel", "nav.tayyor",
+        "nav.tayyor",
         "nav.dms", "nav.inn", "nav.beydjik", "nav.patent", "nav.chek",
         "nav.razreshenie", "nav.ppu", "nav.snils", "nav.mig", "nav.svera",
         "nav.sertifikat", "nav.dover", "nav.perevod", "nav.template",
