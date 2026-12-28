@@ -51,7 +51,7 @@ class RingGauge(QWidget):
         self._caption = caption
         self._thickness = max(2, int(thickness))
         self._arc = QColor("#FF7A18")
-        self._track = QColor("#1C2733")
+        self._track = QColor("#1F242C")
         self._ink = QColor("#E8EEF2")
         self._muted = QColor("#60707E")
         self._start = 0.0
@@ -124,14 +124,21 @@ class RingGauge(QWidget):
         pad = self._thickness / 2.0 + 1.0
         box = QRectF(pad, pad, self.width() - 2 * pad, self.height() - 2 * pad)
 
-        track = QPen(self._track, self._thickness)
-        track.setCapStyle(Qt.PenCapStyle.FlatCap)
-        painter.setPen(track)
+        # Неоморфизм: новча ботиб туради — ичи қоронғи, ёқаси ёруғ.
+        groove = QPen(self._track, self._thickness)
+        groove.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(groove)
         painter.drawEllipse(box)
+        rim = QColor(self._track).lighter(135)
+        painter.setPen(QPen(rim, 1.0))
+        painter.drawEllipse(box.adjusted(-self._thickness / 2.0,
+                                         -self._thickness / 2.0,
+                                         self._thickness / 2.0,
+                                         self._thickness / 2.0))
 
         if self._progress > 0:
             arc = QPen(self._arc, self._thickness)
-            arc.setCapStyle(Qt.PenCapStyle.FlatCap)
+            arc.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(arc)
             # clockwise from twelve o'clock: the direction a clock hand and a
             # filling gauge both move, so it reads as time passing

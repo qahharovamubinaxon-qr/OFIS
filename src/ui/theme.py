@@ -89,28 +89,32 @@ INKS: dict[str, tuple[str, str]] = {
 #: washed-out pastel. The ink is near-black, which sits cleanly on every one
 #: of these tones (the RUN button is coloured with dark text, like a printed
 #: chip). Softer, brighter twin for hover.
+#: Неоморфизмда бутун дастур битта оҳангда туради, шунинг учун ранг
+#: ТЎРТТАГИНА: кўк, тўқ сариқ, қизил, яшил — оператор шуни танлади.
+#: Эски саккизта ном ўз жойида қолди (бўлимлар ўшанга боғланган), фақат
+#: қиймати шу тўрттадан берилади.
 DARK: dict[str, Stock] = {
-    "pink": Stock("#E86A93", "#F07EA3", "#2A0C16"),
-    "sage": Stock("#4FB185", "#61C296", "#06160E"),
-    "blue": Stock("#559FD9", "#6DB0E5", "#071726"),
-    "red": Stock("#E2685F", "#EE7C73", "#290C0A"),
-    "violet": Stock("#9A85E2", "#AC98ED", "#150E2C"),
-    "rose": Stock("#DC6BA9", "#E87FB8", "#2A0D1E"),
-    "brass": Stock("#D2A54C", "#E0B563", "#241A06"),
-    "house": Stock("#6198D6", "#79AAE2", "#0A1626"),
+    "blue": Stock("#4D87F0", "#6098FF", "#0B1020"),
+    "house": Stock("#4D87F0", "#6098FF", "#0B1020"),
+    "violet": Stock("#4D87F0", "#6098FF", "#0B1020"),
+    "brass": Stock("#FF8C3A", "#FF9F57", "#2A1405"),
+    "sage": Stock("#2FBE7E", "#45CE90", "#06200F"),
+    "red": Stock("#F0564E", "#FF6B63", "#2A0A08"),
+    "pink": Stock("#F0564E", "#FF6B63", "#2A0A08"),
+    "rose": Stock("#F0564E", "#FF6B63", "#2A0A08"),
 }
 
 #: On paper, the same document's *ink* rather than its stock — a pastel on
 #: cream would be a smudge, and the eye is looking for the printed line.
 LIGHT: dict[str, Stock] = {
-    "pink": Stock("#A8446B", "#BC5480", "#FFFFFF"),
-    "sage": Stock("#3F7D5F", "#4C9070", "#FFFFFF"),
-    "blue": Stock("#2E6494", "#3B76AA", "#FFFFFF"),
-    "red": Stock("#A4423D", "#B8514C", "#FFFFFF"),
-    "violet": Stock("#5F4F94", "#6F5EA8", "#FFFFFF"),
-    "rose": Stock("#9B2D68", "#B03B7A", "#FFFFFF"),
-    "brass": Stock("#7A6028", "#8D7133", "#FFFFFF"),
-    "house": Stock("#2F5580", "#3D6693", "#FFFFFF"),
+    "blue": Stock("#2F6BD8", "#3F7BE8", "#FFFFFF"),
+    "house": Stock("#2F6BD8", "#3F7BE8", "#FFFFFF"),
+    "violet": Stock("#2F6BD8", "#3F7BE8", "#FFFFFF"),
+    "brass": Stock("#D4660C", "#E8771C", "#FFFFFF"),
+    "sage": Stock("#1C9A63", "#25AC72", "#FFFFFF"),
+    "red": Stock("#D23A32", "#E24A42", "#FFFFFF"),
+    "pink": Stock("#D23A32", "#E24A42", "#FFFFFF"),
+    "rose": Stock("#D23A32", "#E24A42", "#FFFFFF"),
 }
 
 

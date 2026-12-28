@@ -136,13 +136,13 @@ class RunProgress(QWidget):
         """Stop where it stopped. The ring keeps the figure it had reached —
         how far it got before the failure is the useful part."""
         self._timer.stop()
-        self._ring.set_colours("#E2685F", "#1C2733", "#E8EEF2", "#60707E")
+        self._ring.set_colours("#F0564E", "#1F242C", "#E6EAF2", "#97A1B5")
         if reason:
             self._step.setText(reason)
         QTimer.singleShot(_LINGER_FAIL_MS, self._reset_and_hide)
 
     def _reset_and_hide(self) -> None:
-        self._ring.set_colours("#FF7A18", "#1C2733", "#E8EEF2", "#60707E")
+        self._ring.set_colours("#4D87F0", "#1F242C", "#E6EAF2", "#97A1B5")
         self.hide()
 
     # ------------------------------------------------------------ painting

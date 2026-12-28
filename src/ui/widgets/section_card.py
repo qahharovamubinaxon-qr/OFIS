@@ -17,11 +17,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
+from PySide6.QtGui import (
+    QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen,
+)
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
 from src.ui.sections import Section
-from src.ui.widgets.chamfer import CUT, chamfer_path
+#: Юмшоқ бурчак — неоморфизмнинг ўз шакли. Кесилган бурчак
+#: (`chamfer`) HUD кўринишиники эди.
+RADIUS = 14.0
 
 
 @dataclass(frozen=True)
@@ -30,17 +34,22 @@ class CardInk:
 
     panel: str
     panel_hover: str
+    #: Соя чети — пастки-ўнг томон. Неоморфизмда чуқурлик шундан келади.
     line: str
     ink: str
     muted: str
     machine: str
+    #: Ёруғ чет — юқори-чап томон.
+    light: str = "#333945"
 
 
 #: The night ground's inks. The home screen hands the daylight ones in.
-NIGHT = CardInk(panel="#0A0E14", panel_hover="#0E141C", line="#26384A",
-                ink="#E8EEF2", muted="#60707E", machine="#FF7A18")
-DAY = CardInk(panel="#FFFFFF", panel_hover="#F4F8FA", line="#C9D6DD",
-              ink="#10212B", muted="#6B8291", machine="#B4530A")
+NIGHT = CardInk(panel="#262B33", panel_hover="#2E343D", line="#1B1F26",
+                ink="#E6EAF2", muted="#97A1B5", machine="#FF8C3A",
+                light="#333945")
+DAY = CardInk(panel="#FFFFFF", panel_hover="#F7F9FC", line="#D7DEE9",
+              ink="#1F3354", muted="#6B7A96", machine="#D4660C",
+              light="#FFFFFF")
 
 
 class SectionCard(QAbstractButton):
@@ -87,14 +96,30 @@ class SectionCard(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        lit = self.underMouse() or self.hasFocus() or self.isDown()
-        box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        path = chamfer_path(box, CUT)
+        lit = self.underMouse() or self.hasFocus()
+        down = self.isDown()
+        box = QRectF(self.rect()).adjusted(1.0, 1.0, -1.0, -1.0)
+        path = QPainterPath()
+        path.addRoundedRect(box, RADIUS, RADIUS)
 
         painter.fillPath(path, QColor(self._ink.panel_hover if lit
                                       else self._ink.panel))
-        edge = QColor(self._colour) if lit else QColor(self._ink.line)
-        painter.strokePath(path, QPen(edge, 1.0))
+        # Неоморфизм: ёруғи юқори-чапда, сояси пастки-ўнгда. Босилганда
+        # тескариси — карточка ичига ботгандек кўринади.
+        top_left = QColor(self._ink.line if down else self._ink.light)
+        bottom_right = QColor(self._ink.light if down else self._ink.line)
+        painter.strokePath(path, QPen(top_left, 2.0))
+        painter.save()
+        corner = QPainterPath()
+        corner.moveTo(box.right(), box.top())
+        corner.lineTo(box.right(), box.bottom())
+        corner.lineTo(box.left(), box.bottom())
+        corner.closeSubpath()
+        painter.setClipPath(corner)
+        painter.strokePath(path, QPen(bottom_right, 2.0))
+        painter.restore()
+        if lit:                      # танланганини билдирувчи юпқа ҳошия
+            painter.strokePath(path, QPen(QColor(self._colour), 1.0))
 
         pad = 16.0
         self._paint_head(painter, pad, lit)
@@ -126,15 +151,21 @@ class SectionCard(QAbstractButton):
 
     def _paint_rule(self, painter: QPainter, pad: float, lit: bool) -> None:
         """The dashed bar in the section's colour — the card's paper stripe."""
+        end = self.width() - pad
+        groove = QRectF(pad, 45.0, end - pad, 5.0)
+        well = QPainterPath()
+        well.addRoundedRect(groove, 2.5, 2.5)
+        # ботиқ новча: ичи қоронғи, ёқаси ёруғ
+        painter.fillPath(well, QColor(self._ink.line))
+        painter.strokePath(well, QPen(QColor(self._ink.light), 1.0))
         colour = QColor(self._colour)
         if not lit:
-            colour.setAlpha(150)
-        y = 46.0
-        x = pad
-        end = self.width() - pad
-        while x < end:
-            painter.fillRect(QRectF(x, y, min(7.0, end - x), 3.0), colour)
-            x += 11.0
+            colour.setAlpha(190)
+        filled = QRectF(groove)
+        filled.setWidth(groove.width() * (1.0 if lit else 0.45))
+        bar = QPainterPath()
+        bar.addRoundedRect(filled, 2.5, 2.5)
+        painter.fillPath(bar, colour)
 
     def _paint_foot(self, painter: QPainter, pad: float, lit: bool) -> None:
         """The line under the stripe: today's count where the program really

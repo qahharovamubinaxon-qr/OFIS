@@ -276,3 +276,48 @@ QCheckBox::indicator:checked, QRadioButton::indicator:checked {
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal {
     border-radius: 5px; background: #333945; }
 QToolTip { border-radius: 10px; background: #2E343D; border: 1px solid #1B1F26; }
+
+/* ------------ тўлиқ неоморфизм: қолган юзалар ҳам битта оҳангда ------- */
+#sidebar { background: #262B33; border-right: 1px solid #1B1F26; }
+#navList { background: transparent; border: 0; }
+#navList::item { background: transparent; border: 0; padding: 9px 11px;
+                 margin: 2px 6px; border-radius: 10px; color: #B6BFD0; }
+#navList::item:hover { background: #2E343D; }
+#navList::item:selected { background: #22262E; color: #CBD6EE;
+    border: 1px solid #1B1F26; border-right-color: #333945;
+    border-bottom-color: #333945; border-radius: 10px; }
+#brandMark { background: #262B33; border: 1px solid #333945;
+    border-right-color: #1B1F26; border-bottom-color: #1B1F26;
+    border-radius: 11px; }
+#refreshButton { border-radius: 12px; }
+QStatusBar { background: #262B33; border-top: 1px solid #1B1F26; }
+#statusChip { background: #22262E; border: 1px solid #1B1F26;
+              border-radius: 10px; padding: 3px 10px; }
+#viewBadge { background: #22262E; border: 1px solid #1B1F26;
+             border-radius: 10px; }
+#statCard { background: #262B33; }
+QTabWidget::pane { border: 1px solid #1B1F26; border-radius: 12px;
+                   background: #262B33; }
+QTabBar::tab { background: transparent; border: 0; border-radius: 10px;
+               padding: 8px 15px; margin-right: 4px; color: #97A1B5; }
+QTabBar::tab:selected { background: #22262E; color: #CBD6EE;
+    border: 1px solid #1B1F26; border-right-color: #333945;
+    border-bottom-color: #333945; }
+QListWidget, QTreeWidget, QTableWidget, QTableView {
+    background: #22262E; border: 1px solid #1B1F26;
+    border-right-color: #333945; border-bottom-color: #333945;
+    border-radius: 12px; }
+QHeaderView::section { background: #262B33; border: 0;
+    border-bottom: 1px solid #1B1F26; padding: 7px 9px; color: #97A1B5; }
+QComboBox QAbstractItemView { background: #2A2F38; border: 1px solid #1B1F26;
+    border-radius: 10px; selection-background-color: #333945; }
+QMenu { background: #2A2F38; border: 1px solid #1B1F26; border-radius: 12px;
+        padding: 6px; }
+QMenu::item { border-radius: 8px; padding: 7px 14px; }
+QMenu::item:selected { background: #333945; }
+#homeRecent { background: transparent; border: 0; }
+#homeRecent::item { background: #262B33; border: 1px solid #333945;
+    border-right-color: #1B1F26; border-bottom-color: #1B1F26;
+    border-radius: 10px; padding: 8px 11px; margin: 3px 0; }
+#homeRecent::item:hover { background: #2E343D; }
+#runProgressText, #runProgressStep { background: transparent; }
