@@ -757,12 +757,14 @@ class MainWindow(QMainWindow):
             return
         # Ён панел `self._theme` тайёр бўлишидан олдин қурилади, шунинг
         # учун шу ерда бевосита ўқиб бўлмайди.
+        # Ёзув қисқа: ён панелда 224 пиксел жой бор, «Кундузги режим»
+        # ўшанга сиғмай кесилиб қоларди. Тўлиғи — изоҳда.
         if getattr(self, "_theme", constants.DEFAULT_THEME) == "light":
-            button.setText("🌙  Тунги режим")
-            button.setToolTip("Қора фонга ўтиш")
+            button.setText("🌙  Тунги")
+            button.setToolTip("Тунги режим — қора фонга ўтиш")
         else:
-            button.setText("☀️  Кундузги режим")
-            button.setToolTip("Оқ фонга ўтиш")
+            button.setText("☀️  Кундузги")
+            button.setToolTip("Кундузги режим — оқ фонга ўтиш")
 
     def reset_current_view(self) -> None:
         """Clear the open screen's uploads so a new document can be loaded."""
