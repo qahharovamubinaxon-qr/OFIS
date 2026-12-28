@@ -172,12 +172,12 @@ class AddHostelDialog(QDialog):
         pick.addWidget(btn)
         outer.addLayout(pick)
 
-        spot_row_items: list = []
+        spot_row = QHBoxLayout()
         self._spot_label = QLabel("Boshlanish sanasi: blankaning standart joyida")
         spot_btn = QPushButton("Boshlanish sanasi joyi…")
         spot_btn.clicked.connect(self._pick_spot)
-        spot_row_items.append(self._spot_label)
-        spot_row_items.append(spot_btn)
+        spot_row.addWidget(self._spot_label, stretch=1)
+        spot_row.addWidget(spot_btn)
         outer.addLayout(spot_row)
 
         buttons = QDialogButtonBox(
@@ -268,7 +268,6 @@ class HostelView(QWidget):
 
         row_items: list = []
         self._hostel = QComboBox()
-        
         self._reload()
         self._hostel.setMinimumWidth(230)
         row_items.append(QLabel("Xostel:"))
