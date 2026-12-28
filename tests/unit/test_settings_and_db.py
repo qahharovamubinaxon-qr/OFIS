@@ -26,7 +26,8 @@ def test_migration_is_idempotent(tmp_path: Path) -> None:
 
 def test_settings_defaults_before_write(tmp_path: Path) -> None:
     svc, db = _service(tmp_path)
-    assert svc.theme == "dark"
+    # Асос — оқ. Тунгиси ён панелдаги тугма билан ёқилади.
+    assert svc.theme == "light"
     assert svc.language == "ru"
     assert svc.get_float("ocr.confidence_threshold") == 0.90
     db.close()

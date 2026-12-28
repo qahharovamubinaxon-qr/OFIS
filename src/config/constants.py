@@ -13,7 +13,9 @@ SUPPORTED_LANGUAGES = ("ru", "uz", "en")
 DEFAULT_LANGUAGE = "ru"
 
 SUPPORTED_THEMES = ("dark", "light")
-DEFAULT_THEME = "dark"
+#: Асос — оқ. Тунгисини оператор бир босишда ёқади (ён панелдаги
+#: тугма), ва танлови сақланади.
+DEFAULT_THEME = "light"
 
 # Input formats the OCR pipeline accepts (see OCR_ENGINE.md).
 SUPPORTED_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".tiff")

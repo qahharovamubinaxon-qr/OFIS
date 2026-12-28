@@ -669,6 +669,14 @@ class MainWindow(QMainWindow):
         """Switch light/dark without losing which section's colour is showing."""
         self._theme = theme
         self._repaint()
+        self._show_theme_button()
+        # Созламалардаги рўйхат ҳам эргашсин, акс ҳолда у эскисини кўрсатиб
+        # туради ва оператор қайси мавзуда эканини билмай қолади.
+        for index in range(self._stack.count()):
+            page = self._stack.widget(index)
+            follow = getattr(getattr(page, "view", page), "show_theme", None)
+            if callable(follow):
+                follow(theme)
 
     def _repaint(self) -> None:
         from PySide6.QtWidgets import QApplication
@@ -713,9 +721,21 @@ class MainWindow(QMainWindow):
         refresh.setToolTip("Майдонларни тозалаш — янги ҳужжат юклаш учун (F5)")
         refresh.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh.clicked.connect(self.reset_current_view)
+
+        # Мавзу тугмаси. Илгари танлов фақат Созламалар ичида, устига
+        # инглизча «dark/light» деб турарди — оператор топмаган. Энди
+        # кўз олдида, ва ёзуви нима бўлишини айтади, нима эканини эмас.
+        self._theme_button = QPushButton()
+        self._theme_button.setObjectName("themeButton")
+        self._theme_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._theme_button.clicked.connect(self.toggle_theme)
+        self._show_theme_button()
+
         wrap = QVBoxLayout()
         wrap.setContentsMargins(12, 6, 12, 4)
+        wrap.setSpacing(6)
         wrap.addWidget(refresh)
+        wrap.addWidget(self._theme_button)
         layout.addLayout(wrap)
 
         version = QLabel(f"v{constants.APP_VERSION} · {constants.ORG_NAME}")
@@ -723,6 +743,26 @@ class MainWindow(QMainWindow):
         version.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(version)
         return panel
+
+    def toggle_theme(self) -> None:
+        """Кундузгидан тунгига ва тескарисига — бир босишда, сақланади."""
+        other = "dark" if self._theme == "light" else "light"
+        self._settings.set("theme", other)
+        self._apply_theme(other)
+
+    def _show_theme_button(self) -> None:
+        """Тугма нима бўлишини ёзади, нима эканини эмас."""
+        button = getattr(self, "_theme_button", None)
+        if button is None:
+            return
+        # Ён панел `self._theme` тайёр бўлишидан олдин қурилади, шунинг
+        # учун шу ерда бевосита ўқиб бўлмайди.
+        if getattr(self, "_theme", constants.DEFAULT_THEME) == "light":
+            button.setText("🌙  Тунги режим")
+            button.setToolTip("Қора фонга ўтиш")
+        else:
+            button.setText("☀️  Кундузги режим")
+            button.setToolTip("Оқ фонга ўтиш")
 
     def reset_current_view(self) -> None:
         """Clear the open screen's uploads so a new document can be loaded."""

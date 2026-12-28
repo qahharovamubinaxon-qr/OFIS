@@ -160,10 +160,15 @@ class SettingsView(QWidget):
         look = Card("🎨", "Ko'rinish", "Mavzu darhol, til qayta ishga tushirgach.")
         look_form = look.form()
         self._theme = QComboBox()
-        self._theme.addItems(constants.SUPPORTED_THEMES)
-        self._theme.setCurrentText(self._settings.theme)
-        self._theme.currentTextChanged.connect(self._save_theme)
-        look_form.addRow("Mavzu / Theme:", self._theme)
+        # «dark»/«light» эмас — оператор ўз тилида ўқийди. Қиймат
+        # ўзгармайди, фақат кўринадиган ёзуви бошқа.
+        for key, shown in (("light", "☀️  Кундузги — оқ"),
+                           ("dark", "🌙  Тунги — қора")):
+            self._theme.addItem(shown, key)
+        self._theme.setCurrentIndex(max(0, self._theme.findData(
+            self._settings.theme)))
+        self._theme.currentIndexChanged.connect(self._theme_chosen)
+        look_form.addRow("Мавзу / Mavzu:", self._theme)
         self._lang = QComboBox()
         self._lang.addItems(constants.SUPPORTED_LANGUAGES)
         self._lang.setCurrentText(self._settings.language)
@@ -816,6 +821,20 @@ class SettingsView(QWidget):
             f"{made.kept} та ҳужжат ҳали {days} кунлик эмас — қолдирилди."
             + (f"\n{made.locked} таси очиқ турибди — ўчмади."
                if made.locked else ""))
+
+    def _theme_chosen(self, index: int) -> None:
+        """Рўйхатдан танланди — сақлаш учун унинг ўз қийматини олиб берамиз."""
+        key = self._theme.itemData(index)
+        if isinstance(key, str):
+            self._save_theme(key)
+
+    def show_theme(self, theme: str) -> None:
+        """Мавзу бошқа жойда алмашса (ён панелдаги тугма), рўйхат ҳам эргашсин."""
+        found = self._theme.findData(theme)
+        if found >= 0 and found != self._theme.currentIndex():
+            self._theme.blockSignals(True)
+            self._theme.setCurrentIndex(found)
+            self._theme.blockSignals(False)
 
     def _save_theme(self, theme: str) -> None:
         self._settings.set("theme", theme)
